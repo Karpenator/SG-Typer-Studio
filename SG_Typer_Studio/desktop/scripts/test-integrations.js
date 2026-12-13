@@ -107,7 +107,9 @@ test("TypeR Block and Short follow Photoshop's paragraph-to-point insertion pipe
 test("What is New follows GitHub and About credits the original projects", () => {
   const news = read("web/whats-new.js");
   assert.ok(news.includes("data.github ? await fetchJson(data.github, 6000)"));
-  assert.ok(news.includes("latest[0].commit.message.trim()"));
+  // The latest commit comes through `commitNote`, which leaves out the tools' lines and merges
+  // (the rule itself is tested in test-whats-new-commit.js)
+  assert.ok(news.includes("const commit = commitNote(latest && latest[0]);"));
   assert.ok(news.includes('link.href = note.url; link.target = "_blank"'));
   const manifest = JSON.parse(read("web/whats-new.json"));
   assert.match(manifest.github, /^https:\/\/api\.github\.com\/repos\/Karpenator\/Syndicate_Typer_Studio\/commits/);

@@ -220,6 +220,19 @@
   // One line of a paragraph into lines that fit: at spaces and after hyphens, at a
   // syllable with a hyphen when the paragraph hyphenates, and inside a word only when
   // the word alone is wider than the box
+  // Where a run of text with no spaces in it may break, inside [from, to): the places the
+  // script allows (cjk.js), or null where the text is not one of those scripts. A break is
+  // kept only when it falls between two characters, as the wrapping counts them
+  const cjkBreaks = (text, from, to) => {
+    if (!window.TypeRCJK || !window.TypeRCJK.has(text.slice(from, to))) return null;
+    const found = window.TypeRCJK.breaksOf(text);
+    if (!found) return null;
+    const out = new Set();
+    found.forEach((at) => {
+      if (at > from && at < to) out.add(at);
+    });
+    return out.size ? out : null;
+  };
   const wrapRuns = (runs, width, resolution, hyphenRules) => {
     const text = runs.map((run) => run.text).join("");
     const tooWide = (from, to) => measureRuns(sliceRuns(runs, from, to), resolution).advance > width;
@@ -287,9 +300,18 @@
           // The word starts the next line: a hyphen may fit it there before any cut
           if (hyphenRules) continue;
         }
+        // A text with no spaces in it — Japanese, Chinese — breaks between characters, but
+        // not where a line may not start (a full stop) or end (an opening bracket): the
+        // kinsoku of the script (cjk.js). Without a place of its own, it breaks where it must.
+        const breaks = cjkBreaks(text, lineStart, end);
         while (end - lineStart > 1 && tooWide(lineStart, end)) {
           let cut = lineStart + 1;
           while (cut + 1 < end && !tooWide(lineStart, cut + 1)) cut++;
+          if (breaks) {
+            let stop = cut;
+            while (stop > lineStart + 1 && !breaks.has(stop)) stop--;
+            if (stop > lineStart + 1) cut = stop;
+          }
           pushLine(lineStart, cut);
           lineStart = cut;
         }
@@ -371,14 +393,78 @@
   const layoutCache = new Map();
   // The same text object asks again on every frame: answered without writing its key out
   const layoutByText = new WeakMap();
+  // A vertical text: Photoshop's orientation "vertical" sets the columns side by side from
+  // the right of the frame to its left, each character standing upright, or turned on its side
+  // as its script asks (a comma, a bracket, Latin letters, UAX #50 — cjk.js). The wrapping,
+  // breaking and measuring are the horizontal ones, done inside a frame as wide as the
+  // vertical one is tall: what comes out is mapped across. In, the face is `u` down the
+  // column and `v` across the frame from its left; out, x is across the frame, y down it.
+  const verticalOf = (lt) => Boolean(lt.textShape && lt.textShape[0] && lt.textShape[0].orientation === "vertical");
+  // A character that stands upright across the column: `Tr` lies on its side turned one way,
+  // `Tu` the other, and `R` lies on its side as a Latin letter does
+  const uprightOf = (ch) => {
+    if (!window.TypeRCJK) return false;
+    const kind = window.TypeRCJK.orientationOf(ch);
+    return kind === "U" || kind === "Tu";
+  };
+  const turnedOf = (ch) => {
+    if (!ch) return 0;
+    if (uprightOf(ch)) return 0;
+    if (!window.TypeRCJK) return 0;
+    return window.TypeRCJK.orientationOf(ch) === "Tu" ? Math.PI / 2 : -Math.PI / 2;
+  };
+  const mapLayout = (relative, lt, width, height) => {
+    if (!verticalOf(lt)) return relative;
+    // The reading was done in a frame as wide as the box is tall, and as tall as the box is
+    // wide: along it the text runs down the box, across it from the right of the box to its
+    // left. `width` is the box's width, `height` its height
+    const lines = relative.lines.map((line) => {
+      // Across: where the baseline stood within the box's width. Down: where the line started
+      const x = line.baseline;
+      const y = line.x;
+      const placed = line.m.placed.map((item) => {
+        const pieces = [];
+        let along = 0;
+        Array.from(item.shown || "").forEach((ch) => {
+          setRunFont(measureCtx, item.run.style, item.size);
+          const w = measureCtx.measureText(ch).width * item.scaleX;
+          pieces.push({ ch, at: along, w, angle: turnedOf(ch) });
+          along += w;
+        });
+        return Object.assign({}, item, { vertical: pieces });
+      });
+      return Object.assign({}, line, { x, baseline: y, m: Object.assign({}, line.m, { placed }), vertical: true });
+    });
+    const inked = lines.filter((line) => line.runs && line.runs.length);
+    // What the columns cover: across their baselines with their ink either side of them, down
+    // from where they start as far as the longest of them runs
+    let left = 0;
+    let right = 0;
+    let top = 0;
+    let bottom = 0;
+    if (inked.length) {
+      left = Math.min(...inked.map((line) => line.x - line.m.ascent));
+      right = Math.max(...inked.map((line) => line.x + line.m.descent));
+      top = Math.min(...inked.map((line) => line.baseline + line.m.inkLeft));
+      bottom = Math.max(...inked.map((line) => line.baseline + line.m.inkRight));
+    }
+    return Object.assign({}, relative, {
+      lines,
+      box: rectFrom(left, top, right, bottom),
+      opticalBox: rectFrom(left, top, right, bottom),
+      firstOffset: 0,
+      vertical: true,
+    });
+  };
   const relativeLayout = (lt, resolution) => {
     const shape = boxShape(lt);
     const box = shape && shape.box;
+    const orientation = (lt.textShape && lt.textShape[0] && lt.textShape[0].orientation) || "horizontal";
     const known = layoutByText.get(lt);
-    if (known && known.generation === Fonts.generation && known.resolution === resolution && known.textKey === lt.textKey && known.ranges === lt.textStyleRange && known.paragraphs === lt.paragraphStyleRange && known.box === box) return known.layout;
-    const key = Fonts.generation + "|" + resolution + "|" + JSON.stringify([lt.textKey, lt.textStyleRange, lt.paragraphStyleRange, box]);
+    if (known && known.generation === Fonts.generation && known.resolution === resolution && known.textKey === lt.textKey && known.ranges === lt.textStyleRange && known.paragraphs === lt.paragraphStyleRange && known.box === box && known.orientation === orientation) return known.layout;
+    const key = Fonts.generation + "|" + resolution + "|" + orientation + "|" + JSON.stringify([lt.textKey, lt.textStyleRange, lt.paragraphStyleRange, box]);
     const remember = (layout) => {
-      layoutByText.set(lt, { generation: Fonts.generation, resolution, textKey: lt.textKey, ranges: lt.textStyleRange, paragraphs: lt.paragraphStyleRange, box, layout });
+      layoutByText.set(lt, { generation: Fonts.generation, resolution, orientation, textKey: lt.textKey, ranges: lt.textStyleRange, paragraphs: lt.paragraphStyleRange, box, layout });
       return layout;
     };
     const cached = layoutCache.get(key);
@@ -386,7 +472,10 @@
     if (layoutCache.size > 4000) layoutCache.clear();
     const paragraph = (lt.paragraphStyleRange && lt.paragraphStyleRange[0] && lt.paragraphStyleRange[0].paragraphStyle) || {};
     const align = paragraph.alignment || "center";
-    const frame = shape ? shape.box : null;
+    const vertical = verticalOf(lt);
+    // Vertically, the text wraps across a frame as wide as the box is tall, and the columns run
+    // down as the lines run across; the result is mapped back (mapLayout)
+    const frame = shape ? (vertical ? Object.assign({}, shape.box, { width: shape.box.height, height: shape.box.autoHeight ? 1e6 : shape.box.width }) : shape.box) : null;
     let lines = splitLines(lt);
     if (frame) {
       const wrapped = [];
@@ -483,7 +572,7 @@
     // Centred in its box: what shows, or the line an empty text starts on. Text that
     // doesn't fit stays at the top, where Photoshop cuts it.
     let shift = 0;
-    if (frame && frame.verticalAlign === "center" && !frame.autoHeight && !overflow) {
+    if (frame && frame.verticalAlign === "center" && !frame.autoHeight && !overflow && !vertical) {
       const height = hasInk ? bottom - top : contentBottom;
       shift = Math.max(0, (frame.height - height) / 2 - top);
       out.forEach((line) => { line.baseline += shift; });
@@ -492,8 +581,12 @@
     }
     if (!isFinite(opticalLeft)) { opticalLeft = left; opticalRight = right; }
     const result = { lines: out, box: rectFrom(left, top, right, bottom), opticalBox: rectFrom(opticalLeft, top, opticalRight, bottom), frame: frame ? { width: frame.width, height: frame.autoHeight ? contentBottom : frame.height } : null, overflow, contentHeight: contentBottom, firstOffset, shift, wrapped: lines };
-    layoutCache.set(key, result);
-    return remember(result);
+    // A vertical text is drawn in the box turned: what the horizontal reading found is mapped
+    // into it, the columns from the right, the characters upright or turned (mapLayout)
+    const mapped = vertical ? mapLayout(result, lt, shape.box.width, shape.box.height) : result;
+    if (vertical) mapped.contentHeight = result.box.width;
+    layoutCache.set(key, mapped);
+    return remember(mapped);
   };
 
   const anchorOf = (lt, doc) => [(lt.textClickPoint.horizontal / 100) * doc.width, (lt.textClickPoint.vertical / 100) * doc.height];
@@ -509,7 +602,7 @@
       lines: relative.lines.map((line) => Object.assign({}, line, { x: line.x + ax, baseline: line.baseline + ay })),
       box: rectFrom(b.left + ax, b.top + ay, b.right + ax, b.bottom + ay),
       opticalBox: rectFrom(relative.opticalBox.left + ax, relative.opticalBox.top + ay, relative.opticalBox.right + ax, relative.opticalBox.bottom + ay),
-      frame: relative.frame ? rectFrom(ax, ay, ax + relative.frame.width, ay + relative.frame.height) : null,
+      frame: relative.frame ? rectFrom(ax, ay, ax + (relative.vertical ? relative.frame.height : relative.frame.width), ay + (relative.vertical ? relative.frame.width : relative.frame.height)) : null,
       overflow: relative.overflow,
       contentHeight: relative.contentHeight,
     };
@@ -593,6 +686,15 @@
       const w = Math.max(0.001, g * x + h * v + 1);
       return [(a11 * x + a12 * v + a[0]) / w, (a21 * x + a22 * v + a[1]) / w];
     };
+    // Warp Text: one of Photoshop's styles, over the same rectangle. The style's own surface
+    // (textwarp.js) says where every point of the letters goes; the corners it may meet are the
+    // rectangle's, so the text stays where it is set (a distortion of one side only would
+    // otherwise push its corners off, as Photoshop does too)
+    // The rectangle as the page has it: `source` is measured from the text's own corner, the
+    // corners are on the page
+    const box = { left: warp.corners[0][0], top: warp.corners[0][1], width: warp.source.width || 1, height: warp.source.height || 1 };
+    const styled = warp.style && window.TypeRTextWarp && window.TypeRTextWarp.on(warp) ? window.TypeRTextWarp.mapOf(warp, box) : null;
+    if (styled) return { at: (u, v) => styled(box.left + u * box.width, box.top + v * box.height), flat: (u, v) => flat(u, v) };
     const at = (u, v) => {
       let x = u;
       let bump = 4 * u * (1 - u);
@@ -711,7 +813,42 @@
     ctx.lineJoin = "round";
     ctx.miterLimit = 2;
     // One run at its own width, height and baseline shift, as Photoshop draws it
+    // A vertical line: the characters go down one another, each stood upright across the
+    // column (a kana, a kanji) or turned on its side as its script asks (a comma, a bracket,
+    // Latin letters). The column's top is the run's own start, the row it sits in the line's
+    const placeVertical = (g, line, item, draw) => {
+      setRunFont(g, item.run.style, item.size);
+      g.save();
+      // The column at its place across the text, the characters down it from where the line
+      // starts: the baseline the map gave is that start
+      g.translate(line.x, line.baseline);
+      const pieces = item.vertical;
+      if (!pieces) {
+        g.scale(item.scaleX, item.scaleY);
+        draw();
+        g.restore();
+        return;
+      }
+      pieces.forEach((piece) => {
+        setRunFont(g, item.run.style, item.size);
+        g.save();
+        g.translate(0, piece.at);
+        if (piece.angle) {
+          // Turned about the middle of its square, as a lying letter sits in the column
+          g.translate(piece.w / 2, item.size / 2);
+          g.rotate(piece.angle);
+          g.translate(-piece.w / 2, -item.size / 2);
+        }
+        g.scale(item.scaleX, item.scaleY);
+        item.shown = piece.ch;
+        draw();
+        g.restore();
+      });
+      item.shown = pieces.map((piece) => piece.ch).join("");
+      g.restore();
+    };
     const place = (g, line, item, draw) => {
+      if (line.vertical) return placeVertical(g, line, item, draw);
       setRunFont(g, item.run.style, item.size);
       g.save();
       g.translate(line.x + item.x, line.baseline - item.shift);
@@ -5755,9 +5892,41 @@
 
   // Gestures that repeat (arrow keys, a slider) make one step of history
   // `rect`, if given, says the part of the page the step changed, once the state is in place
+  // Whether a change says anything: the fields it brings, as they were. A command that lands on
+  // the state it would have made (a break cut where it is already cut, a size set to the size it
+  // has) leaves no step in the history behind it.
+  // A layer as plain data, for telling one from its copy: pixels, canvases and sources are
+  // skipped, since a stroke's own pixels are never the same twice and never say a layer is not
+  // the layer it was — and its paint, which does, is compared by its length
+  const layerData = (layer) => JSON.stringify(layer, (key, value) => {
+    if (key === "bitmap" || key === "canvas" || key === "source" || key === "raster" || key === "mask") return undefined;
+    if (value instanceof Uint8ClampedArray || value instanceof Float32Array || value instanceof Uint8Array) return Array.from(value.length ? [value.length] : []);
+    return value;
+  });
+  const changesState = (state, change) => Object.keys(change).some((key) => {
+    const was = state[key];
+    const now = change[key];
+    if (was === now) return false;
+    if (Array.isArray(was) && Array.isArray(now)) {
+      // A layer replaced by the very layer it was: the same page, no step to take
+      const sameLayer = (a, b) => {
+        if (a === b) return true;
+        if (!a || !b || a.id === undefined || a.id !== b.id) return false;
+        if ((a.paint || []).length !== (b.paint || []).length) return false;
+        return layerData(a) === layerData(b);
+      };
+      return was.length !== now.length || was.some((item, i) => !sameLayer(item, now[i]));
+    }
+    return was !== now;
+  });
   const commitState = (doc, name, change, coalesce, rect) => {
     // A page that changed gives a different picture: what a stroke read from it goes
     forgetReferences(doc);
+    if (!changesState(doc.state, change)) {
+      // Nothing new: the view is told, the history is not
+      emit("render", rect ? rect() : undefined);
+      return;
+    }
     doc.state = Object.assign({}, doc.state, change);
     const last = doc.history[doc.historyIndex];
     if (coalesce && last.coalesce === coalesce && (coalesce.indexOf("gesture:") === 0 || Date.now() - last.time < 1500) && doc.historyIndex === doc.history.length - 1) {
@@ -7508,6 +7677,81 @@
       }
       return final;
     },
+    /* ------------------------ the Quick Selection Tool ------------------------ */
+
+    // The page as the Quick Selection Tool reads it: what is drawn on it, a byte of grey per
+    // pixel, and a key that changes only when the picture does (the worker keeps its own copy
+    // and is sent the page again only when it has changed)
+    quickSelectSource(everyLayer) {
+      const doc = app.doc;
+      if (!doc) return null;
+      const source = sampleData(doc, everyLayer !== false);
+      const key = (doc.sampleKey || "") + "|quick|" + doc.width + "x" + doc.height;
+      const grey = new Uint8ClampedArray(doc.width * doc.height);
+      for (let i = 0, at = 0; i < grey.length; i++, at += 4) {
+        // Rec. 601 luma, as an edge sees it: a red line and a black one weigh much alike
+        grey[i] = Math.round(0.299 * source[at] + 0.587 * source[at + 1] + 0.114 * source[at + 2]);
+      }
+      // `data` is the grey page itself, and the tool copies it before handing it to its worker:
+      // `new Uint8ClampedArray(view)` copies a view but only shares a buffer, and a buffer that
+      // is transferred leaves the page here empty (the worker would get nothing, and no selection)
+      return { key, width: doc.width, height: doc.height, data: grey };
+    },
+    // What a stroke of the Quick Selection Tool takes, from the region the worker grew. `how` is
+    // the selection mode — a new one, or added to / taken from what there was — and a stroke that
+    // is cancelled puts that back untouched. While the brush is still drawing the selection is
+    // shown but not committed: the stroke ends as one step of history, not one per answer.
+    quickSelection(region, how, base, token, final) {
+      const doc = app.doc;
+      if (!doc) return null;
+      const width = doc.width;
+      const height = doc.height;
+      const grown = region && region.mask ? new Uint8Array(region.mask) : new Uint8Array(width * height);
+      // The region's own box, as small as the region in it
+      let left = width;
+      let top = height;
+      let right = -1;
+      let bottom = -1;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (!grown[y * width + x]) continue;
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+        }
+      }
+      if (right < 0) {
+        // Nothing found: what there was stays, as in Photoshop
+        return base || null;
+      }
+      const boxW = right - left + 1;
+      const boxH = bottom - top + 1;
+      const mask = new Uint8Array(boxW * boxH);
+      for (let y = 0; y < boxH; y++) {
+        for (let x = 0; x < boxW; x++) mask[y * boxW + x] = grown[(top + y) * width + left + x];
+      }
+      const stroke = makeSelection({ source: "quick", mask, boxW, boxH, left, top, trigger: token });
+      let next = stroke;
+      if (how !== "new" && base) next = combineSelections(doc, base, stroke, how === "add" ? "add" : "subtract");
+      next = next || base;
+      if (!final) {
+        // Still drawing: the ants follow the brush, and nothing is written down yet
+        if (next) {
+          next = Object.assign({}, next, { trigger: token });
+          doc.state = Object.assign({}, doc.state, { selection: next });
+          emit("selection", next);
+          emit("render");
+        }
+        return next;
+      }
+      if (!next) return null;
+      const name = how === "new" ? "Quick Selection" : how === "add" ? "Add to Selection" : "Subtract from Selection";
+      commitState(doc, name, { selection: next, lastSelection: next });
+      emit("selection", next);
+      firePanelEvent(EVENT_HISTORY);
+      return next;
+    },
     // Selections from the menu never trigger a paste
     quietSelection(selection, name) {
       const doc = app.doc;
@@ -8195,6 +8439,41 @@
     // Rasterize Type keeps its own name in the history and in Actions.
     rasterizeText(id) {
       return ops.rasterizeLayer(id, true);
+    },
+    // Convert to Shape, as Photoshop's: a text stops being type and becomes the outline of its
+    // letters, a path a letterer can pull at. The letters are drawn once, their edges traced
+    // from the pixels, and the trace fitted with curves (outline.js). The pixels stay, so that
+    // the page looks the same: they are the letters the path was traced from.
+    textToShape(id) {
+      const doc = app.doc;
+      const Outline = window.TypeROutline;
+      const layer = doc && doc.state.layers.find((item) => item.id === id);
+      if (!Outline || !layer || layer.kind !== "text" || layer.locked) return false;
+      const visual = textVisual(layer, doc);
+      if (!visual || !visual.canvas.width || !visual.canvas.height) return false;
+      const source = newCanvas(visual.canvas.width, visual.canvas.height);
+      const ctx = source.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(visual.canvas, 0, 0);
+      const { width, height } = source;
+      const alpha = new Uint8Array(width * height);
+      const data = ctx.getImageData(0, 0, width, height).data;
+      for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+      const contours = Outline.trace(alpha, width, height);
+      if (!contours.length) return false;
+      // The tracer's points ([x, y, inX, inY, outX, outY]) as a vector path's knots, whose
+      // handles come in first: in page pixels, where the letters stand
+      const knotsOf = (contour) => contour.map(([x, y, ix, iy, ox, oy]) => ({
+        linked: false,
+        points: [ix + visual.x, iy + visual.y, x + visual.x, y + visual.y, ox + visual.x, oy + visual.y],
+      }));
+      const paths = contours.map((contour) => ({ open: false, operation: "combine", fillRule: "even-odd", knots: knotsOf(contour) }));
+      const bitmap = newCanvas(doc.width, doc.height);
+      bitmap.getContext("2d").drawImage(visual.canvas, visual.x, visual.y);
+      const shaped = newRaster(layer.name, { bitmap, left: 0, top: 0, group: layer.group || null, opacity: layer.opacity, blend: layer.blend, visible: layer.visible !== false });
+      shaped.vectorMask = { paths, disable: false, notLink: true };
+      commitState(doc, "Convert to Shape", { layers: replaceLayer(doc, layer, shaped), activeIds: [shaped.id] });
+      firePanelEvent(EVENT_HISTORY);
+      return true;
     },
     // Rasterize Layer, as Photoshop's: a text, an SFX or another drawn object stops being
     // editable and is its pixels, on the page where it stands. Effects, stroke and fill are
@@ -9803,6 +10082,26 @@
     },
     // The side handles: the box changes and the text flows again. A base layer in, so
     // a whole gesture starts from the same text.
+    // Text set across its column (Photoshop's Vertical Type): the orientation in the shape,
+    // which the reading and the drawing both go by (see verticalOf)
+    setTextOrientation(ids, orientation, coalesce) {
+      const doc = app.doc;
+      if (!doc) return;
+      const list = (Array.isArray(ids) ? ids : [ids]).map((id) => doc.state.layers.find((item) => item.id === id && item.kind === "text")).filter(Boolean);
+      if (!list.length) return;
+      const wanted = orientation === "vertical" ? "vertical" : "horizontal";
+      const byId = new Map(list.map((layer) => [layer.id, layer]));
+      const layers = doc.state.layers.map((layer) => {
+        if (!byId.has(layer.id)) return layer;
+        const params = clone(layer.params);
+        const lt = params.layerText;
+        const shape = (lt.textShape && lt.textShape[0]) || { textType: "point" };
+        lt.textShape = [Object.assign({}, shape, { orientation: wanted })];
+        return Object.assign({}, layer, { params, raster: null });
+      });
+      commitState(doc, wanted === "vertical" ? "Vertical Type" : "Horizontal Type", { layers }, coalesce);
+      firePanelEvent(EVENT_HISTORY);
+    },
     setTextFrame(base, frame, coalesce) {
       const doc = app.doc;
       if (!doc || !doc.state.layers.some((item) => item.id === base.id)) return;
@@ -9916,12 +10215,13 @@
       doc.preview = next;
       emit("render");
     },
-    setLineBreaks(id, model, breaks) {
+    // `coalesce`: a drag of a break is one step in the history, however many places it passes
+    setLineBreaks(id, model, breaks, coalesce) {
       const doc = app.doc;
       const layer = doc && doc.state.layers.find((item) => item.id === id);
       if (!layer) return;
       doc.preview = null;
-      commitState(doc, "Line Breaks", { layers: replaceLayer(doc, layer, layerWithBreaks(layer, doc, model, breaks)) });
+      commitState(doc, "Line Breaks", { layers: replaceLayer(doc, layer, layerWithBreaks(layer, doc, model, breaks)) }, coalesce);
       firePanelEvent(EVENT_HISTORY);
     },
     /* ---- Curves adjustment layer: a temporary row until OK, no pixels of its own ---- */
@@ -11436,6 +11736,8 @@
     canvasFits,
     visualOf,
     boxOf,
+    // The bubble around a text, looked for from its box: what Harmonize Text Sizes sets texts by
+    probeBubble,
     frameOf,
     turnOf,
     turnedFrame,

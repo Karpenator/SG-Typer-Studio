@@ -1,7 +1,7 @@
 {
   "name": "sg-typer-studio",
   "productName": "SG Typer Studio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A Windows desktop workspace for manga and comics typesetters.",
   "author": "Syndicate",
   "license": "UNLICENSED",
@@ -14,7 +14,7 @@
     "dist": "npm run content && electron-builder --win --x64 --publish never",
     "dist:win": "npm run content && electron-builder --win --x64 --publish never",
     "configure:github": "node scripts/configure-github.js",
-    "test:unit": "node --test scripts/test-content.js scripts/test-curves.js scripts/test-healing.js scripts/test-navigation.js scripts/test-brushes.js scripts/test-styles-smudge.js scripts/test-actions.js scripts/test-integrations.js scripts/test-updates.js scripts/test-firefly.js scripts/test-firefly-credits.js scripts/test-openrouter.js scripts/test-generative-levels.js scripts/test-profile-migration.js scripts/test-text-engine.js scripts/test-workspace-rail.js scripts/test-cursor-runtime.js scripts/test-healing-runtime.js scripts/test-source-tab-runtime.js scripts/test-gradient-runtime.js scripts/test-local-models.js scripts/test-colour-adjust.js"
+    "test:unit": "node --test scripts/test-content.js scripts/test-curves.js scripts/test-healing.js scripts/test-navigation.js scripts/test-brushes.js scripts/test-styles-smudge.js scripts/test-actions.js scripts/test-integrations.js scripts/test-updates.js scripts/test-firefly.js scripts/test-firefly-credits.js scripts/test-openrouter.js scripts/test-generative-levels.js scripts/test-profile-migration.js scripts/test-text-engine.js scripts/test-workspace-rail.js scripts/test-cursor-runtime.js scripts/test-healing-runtime.js scripts/test-source-tab-runtime.js scripts/test-gradient-runtime.js scripts/test-local-models.js scripts/test-colour-adjust.js scripts/test-breaks-scale.js scripts/test-whats-new-commit.js scripts/test-tool-hints.js scripts/test-menus.js scripts/test-harmonize.js scripts/test-undo-steps.js scripts/test-outline.js scripts/test-engine-api.js scripts/test-textwarp.js scripts/test-cjk.js scripts/test-quick-select.js"
   },
   "devDependencies": {
     "electron": "45.2.1",
@@ -89,7 +89,7 @@
       {
         "provider": "github",
         "owner": "Karpenator",
-        "repo": "SG-Typer-Studio",
+        "repo": "Syndicate_Typer_Studio",
         "releaseType": "release"
       }
     ]

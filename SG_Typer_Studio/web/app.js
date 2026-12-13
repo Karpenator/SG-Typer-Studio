@@ -1374,6 +1374,77 @@
     [["Wall", "wall"], ["Can", "can"], ["Left page", "left"], ["Right page", "right"]].forEach(([label, kind]) => {
       group.appendChild(action(label, () => applySurface(warpedLayer() || layer, kind)));
     });
+    // Warp Text: Photoshop's own styles over the same rectangle. Choosing one keeps the Bend
+    // and the distortions a surface already has; None takes the style away, a plain surface again
+    const Warp = window.TypeRTextWarp;
+    if (Warp) {
+      const list = document.createElement("select");
+      list.setAttribute("aria-label", T("Warp Text"));
+      const styles = [["", T("None")], ...Warp.STYLES.map((style) => [style, T(Warp.NAMES[style])])];
+      styles.forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        list.appendChild(option);
+      });
+      list.value = Warp.on(layer.warp) ? layer.warp.style : "";
+      list.addEventListener("change", () => {
+        const current = warpedLayer() || layer;
+        if (!current || !current.warp) return;
+        const next = Object.assign({}, current.warp);
+        if (!list.value) {
+          delete next.style;
+          delete next.bend;
+          delete next.horizontal;
+          delete next.vertical;
+          delete next.rotate;
+        } else if (Warp.on(next)) {
+          next.style = list.value;
+        } else {
+          Object.assign(next, Warp.clean({ style: list.value, bend: 50 }));
+        }
+        ops.setTextWarp(current, next);
+        renderOptions();
+      });
+      bar.append(labelled(T("Warp"), list));
+      // The Bend, and the two distortions: only where a style is in use
+      if (Warp.on(layer.warp)) {
+        [["Bend", "bend"], ["Horizontal", "horizontal"], ["Vertical", "vertical"]].forEach(([label, key]) => {
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.min = -100;
+          slider.max = 100;
+          slider.value = layer.warp[key] || 0;
+          showSliderFill(slider);
+          slider.addEventListener("input", () => {
+            const current = warpedLayer();
+            if (!current || !current.warp) return;
+            ops.setTextWarp(current, Object.assign({}, current.warp, { [key]: Number(slider.value) }), `warp-${key}`);
+          });
+          slider.addEventListener("change", () => {
+            slider.blur();
+            renderOptions();
+          });
+          bar.append(labelled(T(label), slider));
+        });
+        const across = document.createElement("select");
+        across.setAttribute("aria-label", T("Direction"));
+        [["horizontal", T("Horizontal")], ["vertical", T("Vertical")]].forEach(([value, label]) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          across.appendChild(option);
+        });
+        across.value = layer.warp.rotate === "vertical" ? "vertical" : "horizontal";
+        across.addEventListener("change", () => {
+          const current = warpedLayer();
+          if (!current || !current.warp) return;
+          ops.setTextWarp(current, Object.assign({}, current.warp, { rotate: across.value }));
+          renderOptions();
+        });
+        bar.append(labelled(T("Direction"), across));
+      }
+    }
     const wrap = document.createElement("input");
     wrap.type = "range";
     wrap.min = 0;
@@ -2208,6 +2279,8 @@
     ["lasso", "Lasso", "L"],
     ["polygon", "Polygonal Lasso", "Shift+Y"],
     ["wand", "Magic Wand", "W"],
+    // W once more, as in Photoshop: the wand and the Quick Selection Tool share the key
+    ["quickSelect", "Quick Selection", "Shift+W"],
     ["crop", "Crop", "C"],
     null,
     ["brush", "Brush", "B"],
@@ -2234,28 +2307,28 @@
   const TYPING_HINT = "Handles: the text box, the text flows again. Cmd + handle: the text size. Just outside: turn. A little further: move. Esc or Cmd+Enter: done.";
   const TRANSFORM_HINT = "Handle: scale. Outside: rotate. Inside: move. Shift: free shape, 15° steps. Cmd or Alt: from the middle. Enter: apply. Esc: cancel.";
   const TOOL_HINT = {
-    move: "Drag to move, live. Arrows: 1 px, Shift: 10 px. Side points: the text box. Corners: the text size. Double-click: edit.",
-    rectangle: "Drag. Shift while dragging: a square. Alt while dragging: from the centre. Space while dragging: move it. Shift before: add, Alt before: subtract.",
-    ellipse: "Drag. Shift while dragging: a circle. Alt while dragging: from the centre. Space while dragging: move it. Shift before: add, Alt before: subtract.",
+    move: "Drag to move. Arrows: 1 px, Shift: 10 px. Double-click: edit the text.",
+    rectangle: "Drag. Shift: a square. Alt: from the centre. Shift before: add, Alt before: subtract.",
+    ellipse: "Drag. Shift: a circle. Alt: from the centre. Shift before: add, Alt before: subtract.",
     lasso: "Draw around an area. Shift before: add, Alt before: subtract.",
-    polygon: "Click to place each corner. Shift: 45° steps. Alt held: draw freehand. Close: click the first corner, double-click or Enter. Backspace: remove the last corner. Esc: cancel. Shift before: add, Alt before: subtract.",
+    polygon: "Click each corner. Enter: close. Backspace: undo a corner. Esc: cancel.",
     wand: "Click a bubble: TypeR pastes the next line in it. Shift: add, Alt: subtract.",
-    crop: "Drag the edges, or draw a new frame. Shift: keep the proportions. Alt: from the centre. Enter: crop. Esc: cancel.",
-    brush: "Paints on the active pixel layer. [ ]: size. Alt: eyedropper. Ctrl + Alt + right-drag: size / hardness.",
-    eraser: "Erases on the active pixel layer. [ ]: size. Ctrl + Alt + right-drag: size / hardness.",
-    magicEraser: "Click: the area of that colour on the active pixel layer goes transparent, as the Magic Wand would select it. A Background becomes a normal layer.",
-    stamp: "Alt + click: where to clone from. Then paint. [ and ] change the size. Ctrl + Alt + right-drag: size / hardness.",
-    healing: "Alt + click: where to heal from. Then paint: the source texture takes the destination's colour and lighting. [ and ] change the size. Ctrl + Alt + right-drag: size / hardness.",
-    smudge: "Drag colours through the active pixel layer. Strength sets how far they travel. Finger Painting starts with the foreground colour. [ and ] change the size. Ctrl + Alt + right-drag: size / strength.",
-    heal: "Paint over a spot, a letter or a line: it is filled with what surrounds it. Shift + click: a straight line from the last stroke. [ ]: size. With no pixel layer active, it heals on TypeR Clean.",
-    gradient: "Drag from where the gradient starts to where it ends. Shift: 45° steps. Alt: eyedropper. Then drag its ends to adjust it. On a text or an SFX: a new layer clipped to it.",
-    clean: "Click a bubble: its text goes, painted over in the bubble's own colours, whatever they are. Drag a box, a lasso or a polygon: only inside it, for text on a plain background. Ctrl: lasso, Alt: polygonal lasso, Shift: box, held or pressed once.",
-    reshape: "Click a bubble, then drag its handles: its line keeps its thickness and its tail keeps pointing. Drag the outline to push or pull it (Alt: a smaller part), the ● at the tail to move its tip. Just outside the frame, or the ● above it: turn it (Shift: 15° steps). Shift: keep the proportions, Alt: from the middle. Enter: apply. Esc: cancel.",
-    eyedropper: "Click to pick the foreground colour. Alt: the background colour.",
-    text: "Click a text to edit it, click elsewhere to add one, drag to draw a text box. Esc or Cmd+Enter to finish.",
-    sfx: "Click: an SFX there. Drag: along a line. Alt + drag: along a path you draw. Shift + click: fill a bubble. On an SFX: drag a letter, its ● turns it, its corner resizes it.",
+    crop: "Drag the edges or draw a frame. Shift: keep the proportions. Enter: crop. Esc: cancel.",
+    brush: "Paints on the active layer. [ ]: size. Alt: eyedropper.",
+    eraser: "Erases on the active layer. [ ]: size.",
+    magicEraser: "Click: that colour on the active layer goes transparent.",
+    stamp: "Alt + click: where to clone from. Then paint. [ ]: size.",
+    healing: "Alt + click: where to heal from. Then paint. [ ]: size.",
+    smudge: "Drag to pull colours along. [ ]: size. Strength: how far they go.",
+    heal: "Paint over a spot or a letter: what surrounds it fills it. [ ]: size.",
+    gradient: "Drag from the start to the end. Shift: 45° steps. Then drag its ends to adjust it.",
+    clean: "Click a bubble: its text goes. Drag a box, a lasso or a polygon to clean inside it.",
+    reshape: "Click a bubble, then drag its handles. Enter: apply. Esc: cancel.",
+    eyedropper: "Click: the foreground colour. Alt: the background colour.",
+    text: "Click a text to edit it, elsewhere to add one, drag for a text box. Esc: done.",
+    sfx: "Click: an SFX there. Drag: along a line. Alt + drag: a path you draw.",
     hand: "Drag to pan. Space works with every tool.",
-    zoom: "Click to zoom in, Alt to zoom out.",
+    zoom: "Click: zoom in. Alt: zoom out.",
   };
 
   // The Polygonal Lasso's outline being drawn, kept from one click to the next
@@ -2334,6 +2407,7 @@
     if (window.TypeRSFX) window.TypeRSFX.toolChosen(tool);
     if (window.TypeRReshapeTool) window.TypeRReshapeTool.toolChosen(tool);
     if (window.TypeRRetouch) window.TypeRRetouch.toolChosen(tool);
+    if (window.TypeRQuickSelect) window.TypeRQuickSelect.toolChosen(tool);
     renderOptions();
     renderStatus();
     schedule(false);
@@ -6558,6 +6632,7 @@
       }
     }
     if ((tool === "heal" || tool === "gradient") && window.TypeRRetouch) window.TypeRRetouch.options(bar);
+    if (tool === "quickSelect" && window.TypeRQuickSelect) window.TypeRQuickSelect.options(bar);
     if (tool === "text") {
       const c = textControls(bar, true);
       bar.append(c.family, c.faces, scrubbed(T("Size"), c.size), labelled("aa", c.antiAlias), c.color, c.aligns, hiddenCharsButton());
@@ -6712,15 +6787,18 @@
     [ui.brushRing, ui.brushRingUnder].forEach((ring) => ring && ring.setAttribute("hidden", ""));
     ui.stage.classList.remove("is-ring");
   };
+  // The Quick Selection Tool has a brush of its own, and shows it the same way
+  const RINGED_TOOLS = new Set([...BRUSHING_TOOLS, "quickSelect"]);
+  const ringSize = () => (app.tool === "quickSelect" && window.TypeRQuickSelect ? window.TypeRQuickSelect.size() : app.brush.size);
   const showBrushAtPointer = () => {
-    if (!brushAt || !BRUSHING_TOOLS.has(app.tool) || !app.doc || gesture || !ui.editor.hidden) return;
-    placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (app.brush.size / 2) * view().zoom));
+    if (!brushAt || !RINGED_TOOLS.has(app.tool) || !app.doc || gesture || !ui.editor.hidden) return;
+    placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (ringSize() / 2) * view().zoom));
   };
   // A stroke under way whose own tool draws where the brush is, in retouch.js (the Spot Healing
   // Brush's circles) or in this file (a dab on the page): the ring is the pointer there, so it
   // has to follow the stroke. It used to be placed only for the tools that stamp with it, and
   // the Spot Healing Brush's circle then stayed behind at the press while the healing went on.
-  const ringedStroke = (current) => Boolean(current) && (current.kind === "stroke" || (current.kind === "retouch" && current.tool === "heal"));
+  const ringedStroke = (current) => Boolean(current) && (current.kind === "stroke" || current.kind === "quickSelect" || (current.kind === "retouch" && current.tool === "heal"));
   const ADAPTIVE_CURSOR_TOOLS = new Set(["wand", "magicEraser", "clean", "rectangle", "ellipse", "lasso", "polygon", "crop", "gradient"]);
   const adaptiveCursor = (kind, color) => {
     // Choose the higher-contrast ink for the page pixel, rather than for the stage's theme. The
@@ -6775,7 +6853,7 @@
     // every pointermove just to choose the cursor's ink.
     const pixel = docCanvas.getContext("2d").getImageData(x, y, 1, 1).data;
     if (pixel[3]) setStageCursor(adaptiveCursor(sampling ? "eyedropper" : app.tool === "wand" ? "wand" : "crosshair", { r: pixel[0], g: pixel[1], b: pixel[2] }));
-    else if (BRUSHING_TOOLS.has(app.tool)) setStageCursor("");
+    else if (RINGED_TOOLS.has(app.tool)) setStageCursor("");
   };
   const showWandSetAside = (event) => {
     // A key has no position: it goes by where the pointer last was
@@ -6790,7 +6868,7 @@
     ui.stage.classList.toggle("is-sampling", gesture ? gesture.kind === "pick" : isSampling(event) && !overGradientHandle(event));
     // A brush hides its own cursor behind the ring: the eyedropper's class stays, but the ring
     // must come with it, or the pointer has no face at all. Alt let go: the ring is the brush's.
-    if (BRUSHING_TOOLS.has(app.tool) && !gesture) {
+    if (RINGED_TOOLS.has(app.tool) && !gesture) {
       if (isSampling(event)) hideBrushRing();
       else showBrushAtPointer();
     }
@@ -7227,7 +7305,7 @@
     ops.endStroke();
     // The stroke is over: nothing paints any more, so the ring follows the pointer again, at the
     // brush it has now
-    if (BRUSHING_TOOLS.has(app.tool)) showBrushAtPointer();
+    if (RINGED_TOOLS.has(app.tool)) showBrushAtPointer();
   };
 
   // The polygonal lasso outlives a gesture: each click is a corner, and the outline closes on
@@ -7547,6 +7625,16 @@
       event.preventDefault();
       return;
     }
+    if (tool === "quickSelect" && window.TypeRQuickSelect) {
+      const made = window.TypeRQuickSelect.down(event, point, base);
+      if (made) {
+        gesture = made;
+        ui.stage.setPointerCapture(event.pointerId);
+        schedule(false);
+      }
+      event.preventDefault();
+      return;
+    }
     if (tool === "sfx" && window.TypeRSFX) {
       const made = window.TypeRSFX.down(event, point, base);
       if (made) {
@@ -7720,12 +7808,12 @@
       if (!event.altKey) showStampPreview(event);
       schedule(false);
     }
-    if ((tool === "brush" || tool === "eraser" || tool === "stamp" || tool === "healing" || tool === "heal" || tool === "smudge") && !(event.pointerType === "touch" && !gesture) && !(gesture && gesture.kind === "brushAdjust")) {
+    if (RINGED_TOOLS.has(tool) && !(event.pointerType === "touch" && !gesture) && !(gesture && gesture.kind === "brushAdjust")) {
       const rect = stageRectOf(event);
       brushAt = [event.clientX - rect.left, event.clientY - rect.top];
       // A stroke under way keeps its ring on the pointer too: the ring is the only thing that
       // says where the brush is while it paints, and the pointer itself is hidden by it
-      if (ringedStroke(gesture)) placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (app.brush.size / 2) * view().zoom));
+      if (ringedStroke(gesture)) placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (ringSize() / 2) * view().zoom));
       else showBrushAtPointer();
     }
     if ((tool === "move" || !ui.editor.hidden) && !gesture && app.doc) {
@@ -7766,6 +7854,10 @@
     }
     if (current.kind === "retouch") {
       window.TypeRRetouch.move(current, event, toDoc(event));
+      return;
+    }
+    if (current.kind === "quickSelect") {
+      window.TypeRQuickSelect.move(current, event, toDoc);
       return;
     }
     if (current.kind === "brushAdjust") {
@@ -8028,6 +8120,11 @@
     }
     if (kind === "sfx") {
       window.TypeRSFX.up(current, event, point, cancelled);
+      return;
+    }
+    if (kind === "quickSelect") {
+      window.TypeRQuickSelect.up(current, cancelled);
+      if (RINGED_TOOLS.has(app.tool)) showBrushAtPointer();
       return;
     }
     if (kind === "retouch") {
@@ -10756,6 +10853,24 @@
     }
     const height = numberInput(style.verticalScale === undefined ? 100 : style.verticalScale, 10, 500, (value) => applyTextPatch({ verticalScale: value }, null, "scale"));
     host.append(scrubbed(T("Height %"), height, withSteps(height)));
+    // Which way the text runs: across the page, or down it as Japanese and Chinese set it,
+    // the characters standing upright in columns from the right
+    const runs = document.createElement("select");
+    runs.title = T("Text direction");
+    runs.setAttribute("aria-label", T("Text direction"));
+    [["horizontal", T("Across")], ["vertical", T("Down")]].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      runs.appendChild(option);
+    });
+    const shape = layer.params.layerText.textShape && layer.params.layerText.textShape[0];
+    runs.value = shape && shape.orientation === "vertical" ? "vertical" : "horizontal";
+    runs.addEventListener("change", () => {
+      const ids = activeTexts().map((layer) => layer.id);
+      if (ids.length) ops.setTextOrientation(ids, runs.value);
+    });
+    host.append(labelled(T("Direction"), runs));
     const baseline = numberInput(style.impliedBaselineShift !== undefined ? style.impliedBaselineShift : style.baselineShift || 0, -1000, 1000, (value) => applyTextPatch({ baselineShift: value }, null, "baseline"));
     baseline.title = T("Baseline shift");
     host.append(scrubbed(T("Baseline"), baseline, withSteps(baseline)));
@@ -13795,6 +13910,114 @@
   });
 
   // Photoshop's steps: 2 points, and 10 with Alt. The step can be changed in the settings.
+  // Harmonize Text Sizes: one size a font, and one under it only for its small bubbles
+  // (harmonize.js). The sizes show on the page before they are taken: OK keeps them as one step
+  // in the history, Cancel puts every text back as it was.
+  const harmonizeText = async () => {
+    const doc = app.doc;
+    const Harmonize = window.TypeRHarmonize;
+    if (!doc || !Harmonize) return;
+    if (!ui.editor.hidden) endEdit();
+    if (warpedLayer()) leaveSurface();
+    Harmonize.forget(doc);
+    const before = snapshotTextSizes(doc);
+    // How much room the bubbles keep: as measured, or a share of that again, which is airier
+    // (the walls it asks for are that much tighter, the size each bubble calls for bigger)
+    const rooms = [0, -1];
+    let room = 0;
+    let planned = Harmonize.plan(doc, { rules: { air: 1, refit: true } });
+    if (!planned.items.length) {
+      toast(T("No text of one size and one font on this page to set from its bubble."));
+      return;
+    }
+    previewSizes(doc, planned.sizes);
+    const body = document.createElement("div");
+    body.className = "harmonize";
+    const line = document.createElement("p");
+    line.className = "harmonize__line";
+    const row = document.createElement("div");
+    row.className = "harmonize__rooms";
+    const choices = rooms.map((steps) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.textContent = steps ? T("A step more air") : T("As measured");
+      button.setAttribute("aria-pressed", String(steps === room));
+      button.addEventListener("click", () => {
+        room = steps;
+        choices.forEach((other) => other.setAttribute("aria-pressed", String(other === (steps === 0 ? choices[0] : choices[1]))));
+        planned = Harmonize.plan(doc, { rules: { air: room ? 0.76 : 1, refit: true } });
+        previewSizes(doc, planned.sizes);
+        describe();
+      });
+      row.appendChild(button);
+      return button;
+    });
+    // What the sizes come to: how many texts, at what sizes, and how many are left as they were
+    const describe = () => {
+      const counts = new Map();
+      let changed = 0;
+      planned.sizes.forEach((found, id) => {
+        const had = before.get(id);
+        if (had === undefined) return;
+        const size = Math.round(found.size * 100) / 100;
+        if (!counts.has(size)) counts.set(size, 0);
+        counts.set(size, counts.get(size) + 1);
+        if (Math.abs(size - had) > 0.001) changed += 1;
+      });
+      const listed = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([size, count]) => fill(T("{size} pt × {count}"), { size, count }));
+      line.textContent = changed
+        ? fill(T("{count} texts set: {sizes}. {left} left as they were."), { count: changed, sizes: listed.join(", "), left: planned.sizes.size - changed })
+        : T("Every text is already the size its bubble calls for.");
+    };
+    describe();
+    body.appendChild(row);
+    body.appendChild(line);
+    const answer = await dialog({ title: T("Harmonize Text Sizes"), body, ok: T("Set These Sizes"), cancel: T("Cancel") });
+    if (!answer) {
+      previewSizes(doc, new Map(Array.from(before.entries()).map(([id, size]) => [id, { size, tight: false }])));
+      Harmonize.forget(doc);
+      return;
+    }
+    // One step in the history, whatever it takes
+    const final = planned.sizes;
+    previewSizes(doc, new Map(Array.from(before.entries()).map(([id, size]) => [id, { size, tight: false }])));
+    const ids = Array.from(final.keys());
+    const grouped = new Map();
+    final.forEach((found, id) => {
+      const key = Math.round(found.size * 1000) / 1000;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(id);
+    });
+    grouped.forEach((group, size) => ops.setTextStyle(group, { size, leading: null }, null, "harmonize"));
+    Harmonize.forget(doc);
+    toast(fill(T("{count} texts set."), { count: ids.length }));
+  };
+  // Every text's size, as they are now: the way back from a preview
+  const snapshotTextSizes = (doc) => {
+    const out = new Map();
+    doc.state.layers.forEach((layer) => {
+      if (layer.kind !== "text" || !layer.params || !layer.params.layerText) return;
+      const style = (layer.params.layerText.textStyleRange[0] || {}).textStyle || {};
+      const size = style.impliedFontSize !== undefined ? style.impliedFontSize : style.size;
+      if (size) out.set(layer.id, size);
+    });
+    return out;
+  };
+  // The sizes on the page, with no step in the history: a preview, not a change yet
+  const previewSizes = (doc, sizes) => {
+    const bySize = new Map();
+    sizes.forEach((found, id) => {
+      const layer = doc.state.layers.find((item) => item.id === id);
+      if (!layer || layer.kind !== "text" || !layer.params || !layer.params.layerText) return;
+      const size = Math.round(found.size * 1000) / 1000;
+      if (!bySize.has(size)) bySize.set(size, []);
+      bySize.get(size).push(id);
+    });
+    bySize.forEach((ids, size) => ops.setTextStyle(ids, { size }, null, "harmonize-preview"));
+    schedule(true);
+    renderCharacter();
+  };
   const stepTextSize = (direction, large) => {
     const step = settings.sizeStep * (large ? 5 : 1);
     applyTextPatch((style) => ({ size: Math.max(1, Math.round(((style.impliedFontSize || style.size || 12) + direction * step) * 100) / 100) }), null, "text-size");
@@ -16435,16 +16658,13 @@
       { label: "Copy Layer Style", enabled: hasLayer, action: () => { if (ops.copyLayerStyle()) toast(T("Copied.")); } },
       { label: "Paste Layer Style", enabled: () => hasLayer() && Boolean(app.styleClipboard), action: () => ops.pasteLayerStyle() },
       null,
-      { label: "Bring to Front", keys: "Shift+Cmd+]", enabled: hasLayer, action: () => shiftLayerOrder(1, true) },
-      { label: "Bring Forward", keys: "Cmd+]", enabled: hasLayer, action: () => shiftLayerOrder(1) },
-      { label: "Send Backward", keys: "Cmd+[", enabled: hasLayer, action: () => shiftLayerOrder(-1) },
-      { label: "Send to Back", keys: "Shift+Cmd+[", enabled: hasLayer, action: () => shiftLayerOrder(-1, true) },
+      { label: "Arrange", submenu: [
+        { label: "Bring to Front", keys: "Shift+Cmd+]", enabled: hasLayer, action: () => shiftLayerOrder(1, true) },
+        { label: "Bring Forward", keys: "Cmd+]", enabled: hasLayer, action: () => shiftLayerOrder(1) },
+        { label: "Send Backward", keys: "Cmd+[", enabled: hasLayer, action: () => shiftLayerOrder(-1) },
+        { label: "Send to Back", keys: "Shift+Cmd+[", enabled: hasLayer, action: () => shiftLayerOrder(-1, true) },
+      ] },
       null,
-      { label: "Convert to Paragraph Text", enabled: () => activeTexts().some((layer) => !isParagraph(layer)), action: () => activeTexts().forEach((layer) => { if (!isParagraph(layer)) ops.convertText(layer.id); }) },
-      { label: "Convert to Point Text", enabled: () => activeTexts().some(isParagraph), action: () => activeTexts().forEach((layer) => { if (isParagraph(layer)) ops.convertText(layer.id); }) },
-      { label: "Hyphenate", keys: "Alt+Shift+Cmd+H", anywhere: true, check: hyphenateShown, enabled: hasDoc, action: () => setHyphenate(!hyphenateShown()) },
-      { label: "Perspective", keys: "Shift+P", enabled: () => activeTexts().length === 1 && !activeTexts()[0].rotated, action: () => enterSurface(activeTexts()[0]) },
-      { label: "Rasterize Type", enabled: () => activeTexts().length > 0, action: () => activeTexts().forEach((layer) => ops.rasterizeText(layer.id)) },
       { label: "Rasterize Layer", keys: "Shift+Cmd+Y", enabled: () => activeLayers().some(canRasterize), action: () => activeLayers().filter(canRasterize).forEach((layer) => ops.rasterizeLayer(layer.id)) },
       null,
       { label: "New SFX", enabled: hasDoc, action: () => { setTool("sfx"); window.TypeRSFX.newSfx({}); } },
@@ -16486,6 +16706,19 @@
     ]],
     // Where Photoshop has its Type menu
     ["TypeR", TYPER_MENU],
+    ["Type", [
+      { label: "Harmonize Text Sizes…", id: "Type: Harmonize Text Sizes", enabled: () => hasDoc() && activeLayer() && app.doc.state.layers.some((layer) => layer.kind === "text"), action: () => harmonizeText() },
+      null,
+      { label: "Convert to Paragraph Text", enabled: () => activeTexts().some((layer) => !isParagraph(layer)), action: () => activeTexts().forEach((layer) => { if (!isParagraph(layer)) ops.convertText(layer.id); }) },
+      { label: "Convert to Point Text", enabled: () => activeTexts().some(isParagraph), action: () => activeTexts().forEach((layer) => { if (isParagraph(layer)) ops.convertText(layer.id); }) },
+      { label: "Hyphenate", keys: "Alt+Shift+Cmd+H", anywhere: true, check: hyphenateShown, enabled: hasDoc, action: () => setHyphenate(!hyphenateShown()) },
+      null,
+      { label: "Perspective", keys: "Shift+P", enabled: () => activeTexts().length === 1 && !activeTexts()[0].rotated, action: () => enterSurface(activeTexts()[0]) },
+      { label: "Convert to Shape", enabled: () => activeTexts().length > 0 && Boolean(window.TypeROutline), action: () => activeTexts().forEach((layer) => ops.textToShape(layer.id)) },
+      { label: "Rasterize Type", enabled: () => activeTexts().length > 0, action: () => activeTexts().forEach((layer) => ops.rasterizeText(layer.id)) },
+      null,
+      { label: "Select Text…", enabled: () => hasDoc() && Boolean(TextMask) && !textFind.running && TextMask.available(), action: () => selectText() },
+    ]],
     ["Select", [
       { label: "All", keys: "Cmd+A", enabled: hasDoc, action: () => ops.selectAll() },
       { label: "Deselect", keys: "Cmd+D", enabled: hasSelection, action: () => ops.deselect() },
@@ -16493,7 +16726,6 @@
       { label: "Inverse", keys: "Shift+Cmd+I", enabled: hasSelection, action: () => ops.invert() },
       null,
       { label: "Color Range…", enabled: hasDoc, action: () => openColorRange() },
-      ...(TextMask ? [{ label: "Text", id: "Select: Text", enabled: () => hasDoc() && !textFind.running && TextMask.available(), action: () => selectText() }] : []),
       null,
       { label: "Expand…", enabled: hasSelection, action: () => askRadius(T("Expand selection"), (r) => ops.grow(r)) },
       { label: "Contract…", enabled: hasSelection, action: () => askRadius(T("Contract selection"), (r) => ops.grow(-r)) },
@@ -16580,6 +16812,12 @@
   // [ and ]: the size changes now, not when the options bar is built again. The controls and the
   // ring are brought up to date in place, so a held key steps the size without rebuilding the bar.
   const scaleBrush = (factor) => {
+    // The Quick Selection Tool's own brush, as in Photoshop: its ring, not the paint brush's
+    if (app.tool === "quickSelect" && window.TypeRQuickSelect) {
+      window.TypeRQuickSelect.scale(factor);
+      showBrushAtPointer();
+      return;
+    }
     app.brush.size = Math.max(1, Math.round(app.brush.size * factor));
     // The same bar, at once: only the numbers and the sliders change, nothing is built again
     const shown = ui.options.querySelector('[data-brush-control="size"]');
@@ -16628,6 +16866,13 @@
     { label: "Left click", mouse: 0, virtual: true, action: () => {} },
     { label: "Right click", mouse: 2, virtual: true, action: () => {} },
   ];
+  // A submenu is fixed beside its row, so it does not travel with the menu as it scrolls: a wheel
+  // over that menu closes it, and so does a scroll of the window's own
+  const closeOpenSubmenus = () => {
+    if (!openMenu) return;
+    const list = openMenu.querySelector(".menu__list");
+    if (list) closeSubmenus(list);
+  };
   // A submenu's items take their place in their menu's group, named after it too
   const menuGroupItems = (items) => items.filter(Boolean).flatMap((item) => (item.submenu ? item.submenu.filter(Boolean).map((sub) => Object.assign(sub, { parent: item })) : [item]));
   // The TypeR menu's keys are TypeR's own, set in its settings: not here too
@@ -17022,13 +17267,46 @@
     if (!openMenu) return;
     openMenu.classList.remove("is-open");
     const list = openMenu.querySelector(".menu__list");
-    if (list) list.hidden = true;
+    if (list) {
+      list.hidden = true;
+      closeSubmenus(list);
+    }
     openMenu.querySelectorAll(".menu__list--sub").forEach((sub) => { sub.hidden = true; });
     openMenu.querySelector(".menu__button").setAttribute("aria-expanded", "false");
     openMenu = null;
   };
   // A menu's rows, with a submenu where an item has one: it opens beside its row on hover, a
   // click or →, and ← or Esc close it again
+  // A menu scrolls when the window cannot hold it all, and the rows that have just been opened
+  // are the ones to show: Photoshop's Alt+B rings the bell on the first row it can reach
+  const placeSubmenu = (sub, row) => {
+    sub.classList.remove("is-left");
+    sub.style.left = "";
+    sub.style.right = "";
+    sub.style.top = "0px";
+    const rowBox = row.getBoundingClientRect();
+    sub.style.left = `${Math.round(rowBox.right)}px`;
+    const box = sub.getBoundingClientRect();
+    if ((lang === "ar") !== (box.right > window.innerWidth - 4)) {
+      sub.classList.add("is-left");
+      sub.style.left = `${Math.round(rowBox.left - box.width)}px`;
+    }
+    const fit = sub.getBoundingClientRect();
+    const top = Math.min(rowBox.top - 5, window.innerHeight - 4 - fit.height);
+    sub.style.top = `${Math.round(Math.max(4, top))}px`;
+  };
+  const closeSubmenus = (list) => {
+    Array.from(list.querySelectorAll(":scope > .menu__subwrap > .menu__list--sub")).forEach((other) => {
+      other.hidden = true;
+      const owner = other.previousElementSibling;
+      if (owner) owner.setAttribute("aria-expanded", "false");
+    });
+  };
+  const revealRows = (list) => {
+    const first = Array.from(list.children).find((row) => !row.classList.contains("menu__sep") && row.getAttribute("aria-disabled") !== "true");
+    if (!first) return;
+    list.scrollTop = Math.max(0, first.offsetTop - 4);
+  };
   const menuLabel = (item) => T(item.title ? item.title() : item.label);
   const menuRow = (item, run) => {
     const row = document.createElement("button");
@@ -17089,12 +17367,9 @@
         renderMenusState();
         sub.hidden = false;
         row.setAttribute("aria-expanded", "true");
-        // Beside its row, on whichever side has room
-        sub.classList.remove("is-left");
-        const box = sub.getBoundingClientRect();
-        if ((lang === "ar") !== (box.right > window.innerWidth - 4)) sub.classList.add("is-left");
-        const fit = sub.getBoundingClientRect();
-        sub.style.marginTop = fit.bottom > window.innerHeight - 4 ? `${window.innerHeight - 4 - fit.bottom}px` : "";
+        // Beside its row, on whichever side has room, and kept inside the window: it is fixed, so
+        // the menu it hangs from cannot clip it, and it stays put while that menu scrolls under it
+        placeSubmenu(sub, row);
         if (focus) {
           const first = sub.querySelector(".menu__item:not(:disabled)");
           if (first) first.focus();
@@ -17164,6 +17439,10 @@
       list.setAttribute("role", "menu");
       list.hidden = true;
       fillMenuList(list, items, runMenuItem);
+      // A scroll of the menu itself: not the wheel turned inside a submenu that reaches here
+      list.addEventListener("scroll", (event) => {
+        if (event.target === list) closeOpenSubmenus();
+      }, { passive: true });
       const open = () => {
         closeMenus();
         renderMenusState();
@@ -17171,6 +17450,7 @@
         list.hidden = false;
         button.setAttribute("aria-expanded", "true");
         openMenu = menu;
+        revealRows(list);
       };
       button.addEventListener("click", () => {
         if (openMenu === menu) closeMenus();

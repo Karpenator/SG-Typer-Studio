@@ -367,6 +367,8 @@
     });
   };
 
+  // The panel currently held by the pointer, if any: it is visible while it is carried
+  let lifting = null;
   const apply = () => {
     const touch = Shell.touch;
     work.classList.toggle("is-custom", !touch);
@@ -377,6 +379,9 @@
       element(id).classList.toggle("is-rail-flyout", !touch && layout.railOpen === id && !layout.hidden[id]);
     });
     work.querySelectorAll(".ws-split, .ws-tabs").forEach((split) => split.remove());
+    // The panel held by the pointer stays in sight while it is carried, even once it has
+    // left the rail that opened it: a panel that vanishes under the hand cannot be placed.
+    if (lifting) element(lifting).hidden = false;
     if (touch) {
       Object.keys(ELEMENTS).map(element).concat(docs).forEach((el) => {
         POSITION.forEach((key) => { el.style[key] = ""; });
@@ -571,7 +576,23 @@
     return null;
   };
 
+  // A panel dropped at nothing could not be found again: whatever a drag or a stale screen
+  // says, a panel settles at least as big as it has to be to show anything, and is shown.
+  const settledRect = (id, rect) => {
+    const [minW, minH] = MIN[id] || [120, 80];
+    const w = Number(rect.w);
+    const h = Number(rect.h);
+    return Object.assign({}, rect, {
+      x: Number.isFinite(rect.x) ? rect.x : 80,
+      y: Number.isFinite(rect.y) ? rect.y : HEAD,
+      w: Number.isFinite(w) && w > 0 ? Math.max(minW, w) : minW,
+      h: Number.isFinite(h) && h > 0 ? Math.max(minH, h) : minH,
+    });
+  };
   const settle = (id, target, rect) => {
+    rect = settledRect(id, rect);
+    // A panel picked up is a panel shown: it cannot be dropped hidden, whatever it was
+    if (id !== "tools") layout.hidden[id] = false;
     if (id === "tools") {
       if (target) {
         layout.tools = target.tools;
@@ -641,10 +662,17 @@
     const startY = event.clientY;
     let lifted = false;
     let target = null;
+    // The size it had when it was picked up. Taking a panel out of a rail closes the rail, and
+    // a closed panel is hidden: by the time it is dropped its own width and height are nothing,
+    // and a panel dropped at nothing could not be found again or opened. What it was picked up
+    // at is what it keeps, unless the drag makes it taller or wider.
+    const pickedUp = { w: box.width, h: box.height };
+    const sizeOf = (wanted, least) => (Number.isFinite(wanted) && wanted > 0 ? Math.round(wanted) : least);
     dragging(event, (next) => {
       if (!lifted) {
         if (Math.hypot(next.clientX - startX, next.clientY - startY) < 4) return;
         lifted = true;
+        lifting = id;
         if (layout.railOpen === id) {
           layout.railOpen = null;
           apply();
@@ -669,7 +697,16 @@
     }, () => {
       hintBox.hidden = true;
       el.classList.remove("is-moving");
-      if (lifted) settle(id, target, { x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: el.offsetWidth, h: el.offsetHeight });
+      lifting = null;
+      if (lifted) {
+        const [minW, minH] = MIN[id] || [120, 80];
+        settle(id, target, {
+          x: parseFloat(el.style.left),
+          y: parseFloat(el.style.top),
+          w: sizeOf(el.offsetWidth, Math.max(minW, pickedUp.w)),
+          h: sizeOf(el.offsetHeight, Math.max(minH, pickedUp.h)),
+        });
+      }
       else raise(id);
       apply();
       save();

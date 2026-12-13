@@ -47,6 +47,29 @@
   const time = (item) => Date.parse(item.at) || 0;
   const byTime = (a, b) => time(b) - time(a);
   const valid = (note) => note && note.id && note.at && note.text;
+  // The latest commit of the repository, as a note: its subject and what it says below, without the
+  // lines that belong to the tools (Co-authored-by, trailers like Note-fr) and without a merge's
+  // "Merge branch 'main'" — a note with nothing in it about the work done. None of it translated,
+  // so a note is only this one when it is English; `lang` names the language when it is not.
+  const TRAILER = /^(co-authored-by|signed-off-by|reviewed-by|noted?-fr|note-[a-z]{2}|change-id|refs?):/i;
+  const MERGE = /^(merge\b|revert\b)/i;
+  const commitNote = (latest) => {
+    if (!latest || !latest.sha || !latest.commit) return null;
+    const lines = String(latest.commit.message || "").replace(/\r\n?/g, "\n").split("\n");
+    const subject = (lines.shift() || "").trim();
+    const body = lines.map((line) => line.trim()).filter((line) => line && !TRAILER.test(line) && !MERGE.test(line)).join("\n");
+    if (!subject || MERGE.test(subject)) return null;
+    const text = body ? `${subject}\n${body}` : subject;
+    return {
+      id: `github-${latest.sha}`,
+      sha: latest.sha,
+      url: latest.html_url,
+      at: latest.commit.committer.date,
+      kind: /^(fix|bugfix|repair)(\(|:)/i.test(subject) ? "fix" : "feat",
+      text,
+      lang: "en",
+    };
+  };
 
   // Asked for as soon as the page loads: by boot, it's here
   const fetchJson = (url, timeout = 0) => {
@@ -61,14 +84,7 @@
     let commits = data && Array.isArray(data.notes) ? data.notes.filter(valid) : [];
     // The release page follows the repository, while the embedded notes keep it useful offline.
     const latest = data && data.github ? await fetchJson(data.github, 6000) : null;
-    const commit = Array.isArray(latest) && latest[0] && latest[0].sha && latest[0].commit ? {
-      id: `github-${latest[0].sha}`,
-      sha: latest[0].sha,
-      url: latest[0].html_url,
-      at: latest[0].commit.committer.date,
-      kind: /^(fix|bugfix|repair)(\(|:)/i.test(latest[0].commit.message) ? "fix" : "feat",
-      text: latest[0].commit.message.trim(),
-    } : null;
+    const commit = commitNote(latest && latest[0]);
     if (commit && !commits.some((note) => note.id === commit.id)) commits = [commit].concat(commits);
     const more = extra && Array.isArray(extra.notes) ? extra.notes.filter(valid) : [];
     const highlights = extra && Array.isArray(extra.highlights) ? extra.highlights.filter((item) => item && item.id && item.at && item.title).sort(byTime) : [];
@@ -321,6 +337,8 @@
           link.title = T("View commit on GitHub");
         }
         el("time", "wn__date", li, dayOf(note)).dateTime = note.at;
+        // A note taken from a commit says where it comes from, and that it isn't translated
+        if (note.lang === "en" && lang() !== "en") el("p", "wn__from-commit", li, T("This note comes from the repository's latest commit, in English."));
       });
     });
   };
@@ -433,5 +451,5 @@
     await present({ notes: recent(data.notes), highlights: recentHighlights(data.highlights, newestOf(data)) }, T("Lately in SG Typer Studio"));
   };
 
-  window.TypeRWhatsNew = { atStart, show };
+  window.TypeRWhatsNew = { atStart, show, commitNote };
 })();

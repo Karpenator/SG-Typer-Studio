@@ -190,6 +190,34 @@
     };
     startRow();
     const sorted = Array.from(breakSet).sort((a, b) => a - b);
+    // A run of letters at one scale of its own: Photoshop's horizontal and vertical scale change
+    // the advance and the height of the letters, not only their drawing, so the panel shows the
+    // line at the width it really takes and the fitting above measures that width. Each run is a
+    // box of the stretched height, and inside it the letters at the horizontal size, stretched
+    // again the other way for the vertical one: `fit` in the panel's stylesheet.
+    let run = null;
+    let runX = 1;
+    let runY = 1;
+    const startRun = (item) => {
+      const x = (item.style && item.style.horizontalScale ? item.style.horizontalScale : 100) / 100;
+      const y = (item.style && item.style.verticalScale ? item.style.verticalScale : 100) / 100;
+      if (run && x === runX && y === runY) return;
+      runX = x;
+      runY = y;
+      if (x === 1 && y === 1) {
+        run = row;
+        return;
+      }
+      const box = document.createElement("span");
+      box.className = "bl__fit";
+      box.style.height = `${1.25 * y}em`;
+      run = document.createElement("span");
+      run.className = "bl__run";
+      run.style.fontSize = `${x}em`;
+      run.style.transform = `scaleY(${y / x})`;
+      box.appendChild(run);
+      row.appendChild(box);
+    };
     model.chars.forEach((item, index) => {
       if (breakSet.has(index)) {
         const previous = model.chars[index - 1];
@@ -200,16 +228,17 @@
         mark.innerHTML = previous.ch === " " || previous.ch === "-" ? "↵" : "<b>-</b>↵";
         mark.title = T("Click to join these lines. Drag to move the break.");
         mark.setAttribute("aria-label", T("Remove this line break"));
-        row.appendChild(mark);
+        (run || row).appendChild(mark);
         startRow();
       }
       // The space a break replaced isn't drawn
       if (item.ch === " " && breakSet.has(index + 1)) return;
+      startRun(item);
       const span = document.createElement("span");
       span.className = "bl__c" + (syllableSet.has(index + 1) ? " is-syl" : "");
       span.dataset.i = index;
       span.textContent = item.ch;
-      row.appendChild(span);
+      run.appendChild(span);
       spans[index] = span;
     });
     const total = sorted.length + 1;
@@ -343,6 +372,13 @@
   };
   const commit = (list) => {
     if (!layer) return;
+    // The same breaks as the text already has are no change: a click that cuts where it is
+    // already cut, ⌥⌘- twice at the last line, would otherwise leave an empty step in the history
+    const same = list.length === model.breaks.length && list.every((at) => model.breaks.includes(at));
+    if (same) {
+      hover = null;
+      return;
+    }
     App.warnMissingFont(layer);
     ops.setLineBreaks(layer.id, model, list);
     hover = null;

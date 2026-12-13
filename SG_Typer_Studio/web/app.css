@@ -85,6 +85,14 @@ input[type="range"]:disabled::-moz-range-thumb { background: var(--muted); }
 .menu__item:hover:not(:disabled), .menu__item:focus-visible { background: rgb(var(--blue-rgb) / 0.3); color: var(--strong); outline: 0; }
 .menu__item:disabled { color: var(--disabled); cursor: default; }
 .menu__list--context { position: fixed; top: auto; left: auto; z-index: 60; max-height: calc(100vh - 16px); overflow-y: auto; }
+/* A menu taller than the window scrolls instead of running off the bottom of it: the Layer menu
+   alone is longer than a laptop's screen, and its last rows could not be reached at all. */
+.menu__list { max-height: calc(100vh - 44px); overflow-y: auto; overscroll-behavior: contain; }
+.menu__list--sub { max-height: calc(100vh - 30px); }
+/* A submenu opens from a menu that may be scrolling, and a scrolling box clips what leaves it:
+   the submenu is fixed, so it is drawn over the window and not into the list's own cut-off.
+   Its position comes from the row it belongs to (app.js, openSubmenu). */
+.menu__list--sub { position: fixed; top: auto; left: auto; overscroll-behavior: contain; }
 .menu__item kbd { font: inherit; color: var(--muted); }
 .menu__item:hover:not(:disabled) kbd, .menu__item:focus-visible kbd { color: var(--strong); }
 .menu__item kbd { direction: ltr; unicode-bidi: isolate; }
@@ -516,6 +524,11 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .pane--breaks.is-typing .breaks__fade { display: none; }
 .bl__row { display: block; }
 .bl__line { position: relative; display: inline-block; white-space: pre; }
+/* A run of letters with a scale of its own (Photoshop's Character panel): the box keeps the room
+   the stretched letters take, and the run inside is sized by the horizontal scale and stretched
+   by the vertical one, so that the line breaks where it really would on the page. */
+.bl__fit { display: inline-flex; align-items: center; vertical-align: middle; }
+.bl__run { display: inline-block; transform-origin: 50% 50%; white-space: pre; }
 .bl__c { position: relative; }
 .bl__c.is-syl::after { content: ""; position: absolute; right: -1.5px; bottom: 0.1em; width: 3px; height: 3px; border-radius: 50%; background: var(--blue); opacity: 0; transition: opacity 120ms ease; }
 .breaks__lines:hover .bl__c.is-syl::after { opacity: 0.85; }
@@ -1132,6 +1145,11 @@ input[type="range"].color-panel__hue:hover::-moz-range-thumb, input[type="range"
 .spread b { font-size: 24px; font-weight: 400; line-height: 1; }
 .spread.is-on { border-style: solid; background: rgb(var(--blue-rgb) / 0.45); }
 .anchor-row { display: grid; grid-template-columns: 120px 1fr; align-items: start; gap: 8px; }
+/* Harmonize Text Sizes: the room the bubbles keep, then what the sizes come to */
+.harmonize { display: grid; gap: 10px; }
+.harmonize__rooms { display: flex; gap: 6px; }
+.harmonize__rooms .btn[aria-pressed="true"] { background: var(--ui-3); color: var(--strong); box-shadow: inset 0 0 0 1px var(--blue); }
+.harmonize__line { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .anchor { display: grid; grid-template-columns: repeat(3, 26px); gap: 2px; justify-self: start; }
 .anchor button { width: 26px; height: 26px; background: var(--ui-dark); border: 1px solid var(--line); color: var(--text); font-size: 13px; line-height: 1; }
 .anchor button.is-on { background: var(--blue-dark); color: var(--on-blue); }
@@ -1508,6 +1526,8 @@ html.touch .levels__values input { width: 72px; height: 40px; }
 .modal__body .wn__commit { flex: none; color: var(--blue); font: 11px/1.4 ui-monospace, monospace; text-decoration: none; }
 .modal__body .wn__commit:hover { text-decoration: underline; }
 .modal__body .wn__date { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* A note that comes from the repository's own commit, and so stays in English */
+.modal__body .wn__from-commit { flex-basis: 100%; margin: 2px 0 0; color: var(--muted); font-size: 11px; font-style: italic; }
 .modal__body .wn__more { margin: 10px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .modal__body .wn__media, .modal__body .wn__video, .modal__body .wn__summary svg { transition: none; } }
 
