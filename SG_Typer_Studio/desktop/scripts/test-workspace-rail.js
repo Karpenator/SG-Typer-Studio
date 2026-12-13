@@ -301,6 +301,52 @@ test("A panel whose saved height collapsed still opens, with room to show itself
   assert.equal(second.window.TypeRWorkspace.isVisible("breaks"), true);
 });
 
+test("A floating panel off the page, or under the rail, comes back with one click on the menu", () => {
+  // The user's report: a panel dragged out of its rail vanished, and Window > the panel did not
+  // bring it back — the tick went on and off, and nothing appeared. A panel can be kept where the
+  // page does not show it: past the window's right edge, or under the rail, which is drawn over
+  // every panel and takes the click. The tick has to say what the page shows, and one click has
+  // to put such a panel back where it can be seen.
+  const base = {
+    version: 2, tools: "left",
+    columns: { left: { width: 250, panels: [] }, right: { width: 310, panels: ["typer", "navigator", "color", "layers", "character"] } },
+    heights: { typer: 400, navigator: 200, color: 240, layers: 260, character: 200, styles: 250, history: 120 },
+    hidden: {}, rail: ["styles", "brushes", "actions", "sfx", "breaks"], railOpen: null, railRects: {}, tabs: {}, order: [], dockOf: {}, sideShown: null,
+  };
+  // Saved past the right edge, or under the rail: what is drawn is out of reach, so not visible
+  const cases = {
+    "past the right edge": { x: 1900, y: 300, w: 225, h: 180 },
+    "under the rail": { x: 1200, y: 120, w: 225, h: 180 },
+  };
+  for (const [label, rect] of Object.entries(cases)) {
+    const layout = Object.assign({}, base, { floating: { history: rect }, order: ["history"] });
+    const run = workspace(layout);
+    const pane = run.elements["pane-history"];
+    assert.equal(run.window.TypeRWorkspace.isVisible("history"), false, `${label}: the menu does not tick what the page does not show`);
+    // One click, as on the menu's row: the panel is put in the middle of the page, at its size
+    run.window.TypeRWorkspace.toggle("history");
+    assert.equal(pane.hidden, false, `${label}: it is shown`);
+    assert.equal(run.window.TypeRWorkspace.isVisible("history"), true, `${label}: and is visible`);
+    const x = parseFloat(pane.style.left);
+    const y = parseFloat(pane.style.top);
+    const w = parseFloat(pane.style.width);
+    assert.ok(x + w <= 1400 - 42 + 8, `${label}: its title row is clear of the rail (x ${x}, w ${w})`);
+    assert.ok(x + w > 40 && x < 1360, `${label}: and across the page`);
+    assert.ok(y >= 0 && y < 900 - 8, `${label}: within the page's height (y ${y})`);
+    // A second click puts it away, the way the menu's tick reads
+    run.window.TypeRWorkspace.toggle("history");
+    assert.equal(pane.hidden, true, `${label}: and the next click hides it`);
+  }
+  // Saved past the bottom edge: the panel is put back up on the page as it is drawn, so it can be
+  // taken hold of, and the menu ticks it — there is something there to click
+  const low = workspace(Object.assign({}, base, { floating: { history: { x: 400, y: 2000, w: 225, h: 180 } }, order: ["history"] }));
+  const lowPane = low.elements["pane-history"];
+  assert.equal(low.window.TypeRWorkspace.isVisible("history"), true, "a panel drawn on the page is visible");
+  const lowTop = parseFloat(lowPane.style.top);
+  // Its title row is 26 px tall: a panel let go past the bottom edge is drawn with that row whole
+  assert.ok(lowTop >= 0 && lowTop + 26 <= 900, `its title row is on the page (top ${lowTop})`);
+});
+
 test("Shift+L belongs to the Line Breaks panel, and to no tool", () => {
   const app = fs.readFileSync(path.join(root, "web/app.js"), "utf8");
   // The Window menu shows Shift+L for Line Breaks: a tool holding the same keys would act instead

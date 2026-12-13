@@ -423,6 +423,7 @@
     const tall = bottom - top;
     geometry.top = top;
     geometry.bottom = bottom;
+    geometry.left = from;
 
     // Columns give way before the page does
     const wanted = COLUMNS.map((name) => (shownIn(name).length ? layout.columns[name].width : 0));
@@ -472,14 +473,20 @@
       if (!layout.order.includes(id)) layout.order.push(id);
     });
     layout.order.forEach((id, index) => {
-      if (layout.hidden[id]) return;
-      const rect = layout.floating[id];
-      const w = Math.min(rect.w, W);
-      const h = Math.min(rect.h, H);
+      if (layout.hidden[id]) {
+        // Hidden panels are drawn nowhere at all: nothing of them is left on the page
+        place(element(id), 0, 0, 0, 0);
+        return;
+      }
+      const w = Math.min(layout.floating[id].w, W);
+      const h = Math.min(layout.floating[id].h, H);
+      const rect = reachable(id, layout.floating[id], { left: from, right: geometry.rail.x - 8, top, bottom });
       const el = element(id);
       el.classList.add("is-floating");
       el.style.zIndex = 12 + index;
-      place(el, clamp(rect.x, 80 - w, W - 80), clamp(rect.y, 0, H - HEAD), w, h);
+      place(el, rect.x, rect.y, w, h);
+      // What is on the page is where it was put: a panel pushed back into reach stays there
+      layout.floating[id] = Object.assign({}, layout.floating[id], { x: rect.x, y: rect.y });
     });
 
     PANELS.forEach((id) => {
@@ -577,20 +584,45 @@
   };
 
   // A panel dropped at nothing could not be found again: whatever a drag or a stale screen
-  // says, a panel settles at least as big as it has to be to show anything, and is shown.
+  // says, a panel settles at least as big as it has to be to show anything, and is shown. Its
+  // title has to stay on the page too: a panel dropped under the bottom edge had its head out of
+  // sight, and there was nothing left to take hold of to bring it back.
   const settledRect = (id, rect) => {
     const [minW, minH] = MIN[id] || [120, 80];
     const w = Number(rect.w);
     const h = Number(rect.h);
-    return Object.assign({}, rect, {
+    const out = Object.assign({}, rect, {
       x: Number.isFinite(rect.x) ? rect.x : 80,
       y: Number.isFinite(rect.y) ? rect.y : HEAD,
       w: Number.isFinite(w) && w > 0 ? Math.max(minW, w) : minW,
       h: Number.isFinite(h) && h > 0 ? Math.max(minH, h) : minH,
     });
+    const W = work.clientWidth;
+    const H = work.clientHeight;
+    if (W && H) {
+      // Some of it across the page, and its title row within it: a head under the bottom edge
+      // cannot be grabbed, and neither can one taken off the side
+      out.x = Math.max(40 - out.w, Math.min(out.x, W - 40));
+      out.y = Math.max(0, Math.min(out.y, H - HEAD));
+    }
+    return out;
   };
   const settle = (id, target, rect) => {
+    // A panel let go under the rail, or off the page, is put where it can be taken hold of: the
+    // rail is drawn over it and takes the click, and a panel no one can reach is a panel lost
     rect = settledRect(id, rect);
+    if (!target && id !== "tools") {
+      const W = work.clientWidth;
+      const H = work.clientHeight;
+      if (W && H) {
+        const right = (geometry.rail ? geometry.rail.x : W) - 8;
+        const left = geometry.left || 0;
+        // Whole on the page and clear of the rail — unless it is wider than that, and then as
+        // far right as it goes while its left-hand end stays
+        rect.x = Math.max(left + 8 - Math.max(0, rect.w - 160), Math.min(rect.x, Math.max(left + 8, right - rect.w)));
+        rect.y = Math.max(0, Math.min(rect.y, H - HEAD));
+      }
+    }
     // A panel picked up is a panel shown: it cannot be dropped hidden, whatever it was
     if (id !== "tools") layout.hidden[id] = false;
     if (id === "tools") {
@@ -763,7 +795,45 @@
   // A panel on the rail whose flyout is closed shows nothing: it is not visible. Saying it was
   // made Window > Line Breaks, and every Window entry for a railed panel, tick an unopened panel:
   // a click would close the check and leave the page as it was instead of opening the panel.
-  const isVisible = (id) => !layout.hidden[id] && !(layout.rail.includes(id) && layout.railOpen !== id);
+  // A panel is shown when it is not hidden, not folded away on the rail, and — floating — drawn
+  // where it can be seen. A floating panel can be off the page, or under the rail, which is drawn
+  // over every panel: then there is nothing to look at and nothing to take hold of, whatever the
+  // panel's own hidden flag says. The menu's tick follows what the page shows, so one click on it
+  // brings the panel back rather than ticking a panel no one can find.
+  // Judged from where the panel is kept, not from where it happens to be drawn: a panel being
+  // brought back is still hidden at that moment, and measuring a hidden panel would say it is
+  // nowhere and move a panel that was in plain sight
+  const onPage = (id) => {
+    const kept = layout.floating[id];
+    if (!kept) return true;
+    const W = work.clientWidth;
+    const H = work.clientHeight;
+    if (!W || !H) return true;
+    // Where the drawing will put it: the same clamp `reachable` makes, from the same edges — the
+    // tools' strip on one side, the rail on the other
+    const area = { left: geometry.left || 0, right: geometry.rail ? geometry.rail.x - 8 : W, top: 0, bottom: H };
+    const rect = reachable(id, kept, area);
+    const x = rect.x;
+    const y = rect.y;
+    const w = Math.max(1, Number(rect.w) || 0);
+    // Its title row has to be whole on the page: its top within it, its bottom under the page's
+    // top edge, and its right end clear of the rail, which is drawn over every panel and takes
+    // the click. A panel slid under the rail cannot be taken hold of, and might as well be gone
+    return y + HEAD > 0 && y < H - 8 && x + w > 40 && x + w <= area.right + 8;
+  };
+  const isVisible = (id) => !layout.hidden[id] && !(layout.rail.includes(id) && layout.railOpen !== id) && onPage(id);
+  // Enough of a panel's title row across the page to take hold of, and not so far out that
+  // nothing of it is left to click
+  const HOLD = 60;
+  const reachable = (id, rect, area) => {
+    const w = Math.max(MIN[id] ? MIN[id][0] : 120, rect.w || 0);
+    const lowX = area.left + 8 - w + HOLD;
+    const highX = Math.max(lowX, area.right - HOLD);
+    return Object.assign({}, rect, {
+      x: Math.round(clamp(rect.x, lowX, highX)),
+      y: Math.round(clamp(rect.y, area.top, Math.max(area.top, area.bottom - HEAD))),
+    });
+  };
   // A remembered height can leave a panel nothing to show: a layout saved while the window was
   // short, or one being arranged. Brought back, such a panel used to be "visible" with a height
   // of 0: the menu's tick turned off again on the next click, and Line Breaks never came back.
@@ -771,9 +841,26 @@
     if (!(layout.heights[id] < MIN[id][1])) return;
     layout.heights[id] = fresh().heights[id] || MIN[id][1] * 2;
   };
+  // A panel brought back is brought back where it can be seen: a floating one that is off the
+  // page, or under the rail, is put in the middle of the page at its own size instead
+  const bringInSight = (id) => {
+    const rect = layout.floating[id];
+    if (!rect || onPage(id)) return;
+    const W = work.clientWidth;
+    const H = work.clientHeight;
+    if (!W || !H) return;
+    const w = Math.min(Math.max(MIN[id][0], rect.w || 0), Math.max(MIN[id][0], W - 16));
+    const h = Math.min(Math.max(MIN[id][1], rect.h || 0), Math.max(MIN[id][1], H - HEAD - 16));
+    const area = { left: 0, right: (geometry.rail ? geometry.rail.x : W) - 8, top: 0, bottom: H };
+    const spot = reachable(id, { x: Math.round((area.right - w) / 2), y: Math.round((H - h) / 2), w, h }, area);
+    layout.floating[id] = { x: spot.x, y: spot.y, w, h };
+    // It is the one being looked at, over any other floating panel
+    layout.order = layout.order.filter((item) => item !== id).concat(id);
+  };
   const setVisible = (id, shown) => {
     layout.hidden[id] = !shown;
     if (shown) giveItRoom(id);
+    if (shown) bringInSight(id);
     if (shown && layout.rail.includes(id)) layout.railOpen = id;
     if (!shown && layout.railOpen === id) layout.railOpen = null;
     const leader = leaderOf(id);
@@ -781,6 +868,7 @@
     apply();
     save();
   };
+  // The tick asks what the page shows; the click does the opposite of it, and nothing else
   const toggle = (id) => setVisible(id, !isVisible(id));
 
   // All the panels but TypeR at once, and back to what was shown
