@@ -27,6 +27,13 @@ src += `
     drawLoupe: (event, point) => drawLoupe(event, point),
     hideLoupe: () => hideLoupe(),
     stageListeners: (type) => (window.__listeners["stage:" + type] || []),
+    // The ring and the stroke it belongs to, as a press and a drag make them
+    placeBrushRing: (x, y, r) => placeBrushRing(x, y, r),
+    setGesture: (value) => { gesture = value; },
+    gesture: () => gesture,
+    brushAtSet: (point) => { brushAt = point; },
+    showBrushAtPointer: () => showBrushAtPointer(),
+    endStrokeOf: (current) => endStrokeOf(current),
   };
 })();
 `;
@@ -273,6 +280,30 @@ const pickerInput = () => {
   (listeners["window:keydown"] || []).slice().forEach((fn) => fn(key("Escape")));
 }
 
+// A stroke: the ring is the only thing that says where the brush is, and the pointer is hidden by
+// it. It must follow the whole stroke, not only the hover before it.
+{
+  t.setTool("brush");
+  t.brushAtSet([120, 140]);
+  t.showSampling(move({ clientX: 120, clientY: 140 }));
+  check("a brush shows its ring before the press", t.ringShown() && t.ringClass());
+  // The press: a stroke begins, and the ring is put away with the gesture that starts it
+  t.setGesture({ kind: "stroke", id: 1, x: 120, y: 140, moved: false });
+  t.showSampling(move({ clientX: 200, clientY: 260 }));
+  check("a stroke keeps its ring on the pointer", t.ringShown() && t.ringClass());
+  // The stage lets the pointer go while the stroke is captured: the ring stays with the stroke
+  (t.stageListeners("pointerleave") || []).forEach((fn) => fn({}));
+  check("a stroke's ring is not taken by the pointer leaving the stage", t.ringShown());
+  // The button up: the stroke ends, and the ring is still there, at the pointer
+  t.setGesture(null);
+  t.endStrokeOf({ kind: "stroke", drawn: [200, 260] });
+  check("the ring is back when the stroke ends", t.ringShown() && t.ringClass());
+  // A hover that only passes over the stage still puts it away
+  t.setGesture(null);
+  (t.stageListeners("pointerleave") || []).forEach((fn) => fn({}));
+  check("a hover leaving the stage takes the ring with it", !t.ringShown() && !t.ringClass());
+}
+
 // The eyedropper's loupe: the page's pixels in a square around the pointer, its colour under them.
 // It comes and goes with the pointer and with a click, and never stays behind.
 {
@@ -302,6 +333,6 @@ console.log(`\n${checks.length - failed}/${checks.length} checks`);
 const test = require("node:test");
 const assert = require("node:assert/strict");
 test("Every tool keeps a pointer on the stage when the mouse moves", () => {
-  assert.equal(checks.length, ALL.length + 25, "each tool was moved, Alt's meaning was watched, and so were the brush's ring and the Color Picker");
+  assert.equal(checks.length, ALL.length + 30, "each tool was moved, Alt's meaning was watched, and so were the brush's ring and the Color Picker");
   assert.equal(failed, 0, `${failed} of ${checks.length} checks failed`);
 });

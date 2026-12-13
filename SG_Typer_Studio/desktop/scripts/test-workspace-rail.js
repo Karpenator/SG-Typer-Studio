@@ -241,3 +241,53 @@ test("Rail buttons are dragged up and down to arrange them, and that order is sa
   assert.equal(saved.railOpen, null, "arranging the rail opens no panel");
   assert.deepEqual(rail.children.map((item) => item.dataset.panel), saved.rail, "the buttons follow the saved order");
 });
+
+test("A closed rail panel is not visible, so Window > Line Breaks opens it again", () => {
+  const run = workspace();
+  const pane = run.elements["breaks"];
+  const work = run.elements.work;
+  // Fresh, the panel is on the rail with its flyout closed: nothing of it shows
+  assert.equal(pane.hidden, true, "a railed panel starts closed");
+  assert.equal(run.window.TypeRWorkspace.isVisible("breaks"), false, "and is not visible");
+  // What Window > Line Breaks does: `if (check()) toggle()`. Ticked with nothing on the page, the
+  // click only closed the tick and the panel never came.
+  run.window.TypeRWorkspace.toggle("breaks");
+  assert.equal(pane.hidden, false, "one click on the menu shows the panel");
+  assert.equal(run.window.TypeRWorkspace.isVisible("breaks"), true, "and it is visible");
+  // Its own x closes it: the menu must open it again, at the same place
+  const place = [pane.style.left, pane.style.top, pane.style.width];
+  run.elements["breaks"].querySelectorAll(".tab__close")[0].fire("click");
+  assert.equal(pane.hidden, true, "the x closes it");
+  assert.equal(run.window.TypeRWorkspace.isVisible("breaks"), false, "and it is not visible");
+  run.window.TypeRWorkspace.toggle("breaks");
+  assert.equal(pane.hidden, false, "the menu opens it again");
+  assert.deepEqual([pane.style.left, pane.style.top, pane.style.width], place, "where it stood before");
+  // Tab puts every panel away and brings them back as they were
+  run.window.TypeRWorkspace.toggleSide();
+  assert.equal(pane.hidden, true, "Tab hides the panels");
+  run.window.TypeRWorkspace.toggleSide();
+  assert.equal(pane.hidden, false, "and Tab brings them back");
+  // A docked panel, closed and reopened, keeps its place as well
+  const layers = run.elements["pane-layers"];
+  const layersAt = [layers.style.left, layers.style.top, layers.style.height];
+  layers.querySelectorAll(".tab__close")[0].fire("click");
+  assert.equal(layers.hidden, true, "a docked panel closes");
+  run.window.TypeRWorkspace.setVisible("layers", true);
+  assert.equal(layers.hidden, false, "and opens again");
+  assert.deepEqual([layers.style.left, layers.style.top, layers.style.height], layersAt, "in its own place");
+});
+
+test("Shift+L belongs to the Line Breaks panel, and to no tool", () => {
+  const app = fs.readFileSync(path.join(root, "web/app.js"), "utf8");
+  // The Window menu shows Shift+L for Line Breaks: a tool holding the same keys would act instead
+  const breaks = app.match(/\{ label: "Line Breaks", keys: "([^"]+)"/);
+  assert.ok(breaks, "the menu names the panel's keys");
+  assert.equal(breaks[1], "Shift+L", "which are Shift+L");
+  assert.ok(!app.includes('["polygon", "Polygonal Lasso", "Shift+L"]'), "the Polygonal Lasso no longer holds them");
+  assert.ok(app.includes('["polygon", "Polygonal Lasso", "Shift+Y"]'), "it has Shift+Y, which nothing else uses");
+  // Its own cycling is L with the Lasso, and that pair is kept: a key may only mean one thing
+  assert.ok(app.includes('["lasso", "polygon", "L"]'), "L still cycles between the two lassos");
+  const keys = [...app.matchAll(/keys: "([^"]+)"/g)].map((found) => found[1]);
+  const menuKeys = keys.filter((key) => key && /^[A-Za-z]$/.test(key.replace(/^Shift\+|^Alt\+|^Cmd\+/g, "")));
+  assert.ok(menuKeys.includes("Shift+L"), "the panel's keys are among the menu's");
+});

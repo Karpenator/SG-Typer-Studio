@@ -2168,7 +2168,7 @@
     ["rectangle", "Rectangular Marquee", "M"],
     ["ellipse", "Elliptical Marquee", "Shift+M"],
     ["lasso", "Lasso", "L"],
-    ["polygon", "Polygonal Lasso", "Shift+L"],
+    ["polygon", "Polygonal Lasso", "Shift+Y"],
     ["wand", "Magic Wand", "W"],
     ["crop", "Crop", "C"],
     null,
@@ -6893,11 +6893,26 @@
     // As the page itself shows it at this zoom
     ctx.imageSmoothingEnabled = zoom < 2;
     if (elsewhere) {
-      // The other page at its own zoom: where its pixel under the pointer sits on its canvas
+      // The other page is a picture at ITS zoom, while the brush is a circle at THIS page's zoom.
+      // Read from it the square the brush would paint from, cut to one brush wide however far
+      // apart the two zooms are: scaled from the whole page's rectangle, the brush became a
+      // square the size of that page.
       const other = stampState().doc.view;
+      const picture = referencePicture();
       const sx = (point[0] + offset[0]) * other.zoom + other.x;
       const sy = (point[1] + offset[1]) * other.zoom + other.y;
-      ctx.drawImage(referencePicture(), sx - (size * other.zoom) / 2, sy - (size * other.zoom) / 2, size * other.zoom, size * other.zoom, 0, 0, side, side);
+      const half = (size * other.zoom) / 2;
+      // Never past the picture: a drawImage of a rectangle outside it would paint nothing anyway
+      const left = Math.max(0, sx - half);
+      const top = Math.max(0, sy - half);
+      const right = Math.min(picture.width, sx + half);
+      const bottom = Math.min(picture.height, sy + half);
+      if (right > left && bottom > top) {
+        // The same square, from the picture's pixels to the brush's own on the screen
+        const span = size * other.zoom;
+        const toSide = side / span;
+        ctx.drawImage(picture, left, top, right - left, bottom - top, (left - sx + half) * toSide, (top - sy + half) * toSide, (right - left) * toSide, (bottom - top) * toSide);
+      }
     } else {
       ctx.drawImage(docCanvas, point[0] + offset[0] - size / 2, point[1] + offset[1] - size / 2, size, size, 0, 0, side, side);
     }
@@ -7094,6 +7109,9 @@
   const endStrokeOf = (current) => {
     if (current && current.drawn) lastStrokeEnd = { doc: app.doc, point: current.drawn };
     ops.endStroke();
+    // The stroke is over: nothing paints any more, so the ring follows the pointer again, at the
+    // brush it has now
+    if (BRUSHING_TOOLS.has(app.tool)) showBrushAtPointer();
   };
 
   // The polygonal lasso outlives a gesture: each click is a corner, and the outline closes on
@@ -7589,7 +7607,10 @@
     if ((tool === "brush" || tool === "eraser" || tool === "stamp" || tool === "healing" || tool === "heal" || tool === "smudge") && !(event.pointerType === "touch" && !gesture) && !(gesture && gesture.kind === "brushAdjust")) {
       const rect = stageRectOf(event);
       brushAt = [event.clientX - rect.left, event.clientY - rect.top];
-      showBrushAtPointer();
+      // A stroke under way keeps its ring on the pointer too: the ring is the only thing that
+      // says where the brush is while it paints, and the pointer itself is hidden by it
+      if (gesture && gesture.kind === "stroke") placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (app.brush.size / 2) * view().zoom));
+      else showBrushAtPointer();
     }
     if ((tool === "move" || !ui.editor.hidden) && !gesture && app.doc) {
       const over = hitHandle(event);
@@ -7991,7 +8012,9 @@
   ["pointerup", "pointercancel"].forEach((type) => ui.stage.addEventListener(type, settleSpring));
   ["pointerup", "pointercancel"].forEach((type) => ui.stage.addEventListener(type, settleShapeHold));
   ui.stage.addEventListener("pointerleave", () => {
-    hideBrushRing();
+    // A stroke goes on with the button held, the pointer captured: the ring stays with the stroke,
+    // and comes back on the next move. A move that only passed through puts both away.
+    if (!(gesture && gesture.kind === "stroke")) hideBrushRing();
     hideStampPreview();
     // The loupe shows what is under the pointer: gone from the page, it goes too
     hideLoupe();
@@ -16316,7 +16339,8 @@
   /* ---- the shortcuts: every tool, every menu command, a few more ---- */
 
   // Rectangle and Ellipse share M and Shift+M, as in Photoshop, until they get keys of their own,
-  // Lasso and Polygonal Lasso share L and Shift+L, Eraser and Magic Eraser E and Shift+E
+  // Eraser and Magic Eraser E and Shift+E. The Polygonal Lasso answers L beside the Lasso, and its
+  // own key is Shift+Y: Shift+L belongs to the Line Breaks panel, and a key can only mean one thing.
   const TOOL_PAIRS = [["rectangle", "ellipse", "M"], ["lasso", "polygon", "L"], ["eraser", "magicEraser", "E"], ["clean", "heal", "J"], ["stamp", "healing", "S"]];
   const pickTool = (id) => {
     const keyOf = (tool) => (TOOLS.find((entry) => entry && entry[0] === tool) || [])[2];

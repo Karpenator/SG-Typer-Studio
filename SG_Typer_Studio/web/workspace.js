@@ -710,7 +710,10 @@
     save();
   };
 
-  const isVisible = (id) => !layout.hidden[id];
+  // A panel on the rail whose flyout is closed shows nothing: it is not visible. Saying it was
+  // made Window > Line Breaks, and every Window entry for a railed panel, tick an unopened panel:
+  // a click would close the check and leave the page as it was instead of opening the panel.
+  const isVisible = (id) => !layout.hidden[id] && !(layout.rail.includes(id) && layout.railOpen !== id);
   const setVisible = (id, shown) => {
     layout.hidden[id] = !shown;
     if (shown && layout.rail.includes(id)) layout.railOpen = id;

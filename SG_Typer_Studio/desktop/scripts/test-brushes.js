@@ -162,7 +162,12 @@ test("The Clone Stamp and the Healing Brush can take their source from another o
   // A source on another page is that page's pixels: the preview under the brush shows them, cut
   // from that page as it stands in its own tab
   assert.ok(app.includes("const elsewhere = sourceIsElsewhere();"), "the preview knows a source from another page");
-  assert.ok(app.includes("ctx.drawImage(referencePicture(), sx - (size * other.zoom) / 2, sy - (size * other.zoom) / 2, size * other.zoom, size * other.zoom, 0, 0, side, side);"), "and draws that page there");
+  // Cut to the brush's own square, whatever the two pages' zooms: scaled from the whole page's
+  // rectangle, the brush became a square as big as that page
+  assert.ok(app.includes("const half = (size * other.zoom) / 2;"), "the preview reads one brush's square from the other page");
+  assert.ok(app.includes("const toSide = side / span;"), "and fits it to the brush on this page");
+  assert.ok(/ctx\.drawImage\(picture, left, top, right - left, bottom - top,/.test(app), "nothing wider than the brush is drawn");
+  assert.ok(!app.includes("size * other.zoom, 0, 0, side, side"), "the whole page is never stretched over the brush");
   assert.ok(app.includes("const referencePicture = () => {"), "through the picture the engine keeps of it");
   // Taken on this page, the source is still this page as it was when the stroke started
   const engine = read("web/photoshop.js");
