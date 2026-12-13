@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "Chưa có bộ hoặc thao tác",
     "Include Layer Effects": "Bao gồm hiệu ứng lớp",
     "Include Layer Blending Options": "Bao gồm tùy chọn hòa trộn lớp",
+    "Brightness/Contrast…": "Độ sáng/Độ tương phản…",
+    "Hue/Saturation…": "Sắc độ/Độ bão hòa…",
+    "Brightness/Contrast": "Độ sáng/Độ tương phản",
+    "Hue/Saturation": "Sắc độ/Độ bão hòa",
+    "Brightness": "Độ sáng",
+    "Contrast": "Độ tương phản",
   },
 });

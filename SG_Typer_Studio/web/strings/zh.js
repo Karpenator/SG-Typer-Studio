@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "还没有组或动作",
     "Include Layer Effects": "包括图层效果",
     "Include Layer Blending Options": "包括图层混合选项",
+    "Brightness/Contrast…": "亮度/对比度…",
+    "Hue/Saturation…": "色相/饱和度…",
+    "Brightness/Contrast": "亮度/对比度",
+    "Hue/Saturation": "色相/饱和度",
+    "Brightness": "亮度",
+    "Contrast": "对比度",
   },
 });

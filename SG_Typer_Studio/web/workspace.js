@@ -236,12 +236,24 @@
   const stack = (name, x, w, top, height) => {
     const ids = shownIn(name);
     const room = height - SPLIT * (ids.length - 1);
-    const sum = ids.reduce((total, id) => total + layout.heights[id], 0);
+    // A panel is never laid out shorter than it can be read at: a height kept from a shorter
+    // window, or one dragged to nothing, came back as a panel showing nothing at all — and Line
+    // Breaks could not be opened from the Window menu, because its tick was already on.
+    const least = (id) => MIN[id][1];
+    ids.forEach((id) => {
+      const wanted = Number(layout.heights[id]);
+      if (!(wanted >= least(id))) layout.heights[id] = Math.max(least(id), fresh().heights[id] || 0);
+    });
+    const fits = ids.reduce((total, id) => total + layout.heights[id], 0) <= room;
+    const sum = ids.reduce((total, id) => total + Math.max(least(id), layout.heights[id]), 0);
     const parts = [];
     let y = top;
     ids.forEach((id, index) => {
       const last = index === ids.length - 1;
-      const h = last ? top + height - y : Math.round((layout.heights[id] / sum) * room);
+      const shared = Math.round((Math.max(least(id), layout.heights[id]) / sum) * room);
+      // Room for them all: the heights as they are. Not: each at least what it has to show, the
+      // column giving way rather than a panel folded into its own title bar.
+      const h = fits ? (last ? top + height - y : shared) : Math.max(least(id), last ? top + height - y : shared);
       const group = layout.tabs[id];
       const members = group ? group.panels.filter((item) => !layout.hidden[item]) : [id];
       members.forEach((item) => {
@@ -440,7 +452,8 @@
       const rect = layout.railRects[id] || {};
       const el = element(id);
       const width = Math.min(rect.w || layout.heights[id] && MIN[id][0] * 1.5 || 320, Math.max(180, railX - from - 40));
-      const height = Math.min(rect.h || layout.heights[id] || 300, Math.max(HEAD + 20, tall));
+      // A flyout keeps the smallest size the panel can be, whatever a smaller drag or screen left
+      const height = Math.max(MIN[id][1], Math.min(rect.h || layout.heights[id] || 300, Math.max(HEAD + 20, tall)));
       const buttonY = button ? button.offsetTop + button.offsetHeight / 2 : index * RAIL_STEP + RAIL_STEP / 2;
       const x = clamp(rect.x == null ? railX - 5 - width : rect.x, Math.max(0, from), Math.max(0, railX - width - 5));
       const y = clamp(rect.y == null ? buttonY - height / 2 : rect.y, top, Math.max(top, bottom - height));
@@ -714,8 +727,16 @@
   // made Window > Line Breaks, and every Window entry for a railed panel, tick an unopened panel:
   // a click would close the check and leave the page as it was instead of opening the panel.
   const isVisible = (id) => !layout.hidden[id] && !(layout.rail.includes(id) && layout.railOpen !== id);
+  // A remembered height can leave a panel nothing to show: a layout saved while the window was
+  // short, or one being arranged. Brought back, such a panel used to be "visible" with a height
+  // of 0: the menu's tick turned off again on the next click, and Line Breaks never came back.
+  const giveItRoom = (id) => {
+    if (!(layout.heights[id] < MIN[id][1])) return;
+    layout.heights[id] = fresh().heights[id] || MIN[id][1] * 2;
+  };
   const setVisible = (id, shown) => {
     layout.hidden[id] = !shown;
+    if (shown) giveItRoom(id);
     if (shown && layout.rail.includes(id)) layout.railOpen = id;
     if (!shown && layout.railOpen === id) layout.railOpen = null;
     const leader = leaderOf(id);

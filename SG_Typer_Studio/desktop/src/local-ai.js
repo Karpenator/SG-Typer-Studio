@@ -8,6 +8,7 @@
 // embedded renderer can do no more here than in Chromium. Removing a model frees its files.
 
 const crypto = require("crypto");
+const zlib = require("zlib");
 const fs = require("fs");
 const net = require("net");
 const os = require("os");
@@ -46,16 +47,90 @@ const enoughMemory = os.totalmem() >= MEMORY;
 const engine = ENGINES[process.platform] || null;
 // A saved settings file, if any; the settings dialog returns its path in a different module
 const settingsFile = () => path.join(app.getPath("userData"), "local-ai.json");
+// The profiles this app had before its renames: a model downloaded there is still a model
+const LEGACY_PROFILES = ["SG_Typer_Studio", "TypeR Studio"];
+const profileFolder = (name) => path.join(app.getPath("appData"), name, "local-ai");
+const defaultFolder = () => path.join(app.getPath("userData"), "local-ai");
+const readable = (target) => {
+  try {
+    return fs.statSync(target).isFile();
+  } catch (error) {
+    return false;
+  }
+};
+// Folders this app itself knows models in: its own, the ones of its earlier profiles, and the
+// environment variable's. A folder picked in the settings is added to that list where it's used.
+const knownFolders = () => {
+  const places = [defaultFolder(), ...LEGACY_PROFILES.map(profileFolder)];
+  if (process.env.TYPER_LOCAL_AI_DIR) places.push(process.env.TYPER_LOCAL_AI_DIR);
+  return places.filter((one, at) => one && places.indexOf(one) === at);
+};
+// Files of the models the app knows, seen in a folder: whatever version put them there
+const holdsModels = (folder) => Object.keys(FILES).some((key) => readable(path.join(folder, "models", FILES[key].name)));
+const missingFolder = (folder) => {
+  try {
+    return !fs.statSync(folder).isDirectory();
+  } catch (error) {
+    return true;
+  }
+};
 let chosen = null;
-const savedFolder = () => {
-  if (chosen !== null) return chosen;
+// What the settings hold, as read: { folder }, where an empty folder is the app's own place on
+// purpose. Null when there is no settings file at all. An older version made a directory of that
+// name instead (mkdir before writeFile), so every write failed with EISDIR and the choice was
+// gone at the next start: such a directory is not settings, and it is replaced when they're next
+// written.
+const readSettings = () => {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
-    chosen = saved && typeof saved.folder === "string" && saved.folder.trim() ? saved.folder : "";
+    if (!saved || typeof saved.folder !== "string") return null;
+    return { folder: saved.folder.trim() };
   } catch (error) {
-    chosen = "";
+    return null;
   }
+};
+// The folder picked in the settings, or "" for the app's own place; null when nothing was chosen
+const savedChoice = () => {
+  const settings = readSettings();
+  return settings ? settings.folder : null;
+};
+// Whether a folder was chosen here, the app's own included: that is what the settings file says
+const hasChoice = () => readSettings() !== null;
+// Models in a folder this app looked at before: after a rename or a lost choice, the models are
+// here and the app goes on using them instead of downloading six gigabytes again
+const adopted = () => {
+  const found = knownFolders().filter((one) => !missingFolder(one) && holdsModels(one));
+  return found.length ? found[0] : "";
+};
+const savedFolder = () => {
+  if (chosen !== null) return chosen;
+  // What the settings say is read once, then kept in memory. Nothing is written here: a write
+  // while the folder is being changed could land after the change and undo it
+  const settings = readSettings();
+  if (settings) {
+    // An empty folder is the app's own place on purpose, and is taken as it is. A folder whose
+    // drive is away gives way to one that still has the models, while the choice itself stays
+    // for when the drive comes back
+    chosen = !settings.folder ? "" : !missingFolder(settings.folder) ? settings.folder : adopted() || settings.folder;
+    return chosen;
+  }
+  // Nothing chosen yet: the models of an earlier profile or of another folder are used as found
+  chosen = adopted();
   return chosen;
+};
+// The settings are written whole, then renamed: a start halfway through a write reads the
+// version before it instead of half a file
+const writeChoice = async (folder) => {
+  await fs.promises.mkdir(path.dirname(settingsFile()), { recursive: true });
+  // A directory made by an older version stands where the file belongs, and it holds nothing
+  try {
+    if ((await fs.promises.stat(settingsFile())).isDirectory()) await fs.promises.rm(settingsFile(), { recursive: true, force: true });
+  } catch (error) { /* no settings there yet: nothing to replace */ }
+  // Written under a name of its own, so a start reading the settings meanwhile sees the version
+  // before this one, not half a file
+  const temporary = `${settingsFile()}.${process.pid}-${Math.random().toString(36).slice(2)}.tmp`;
+  await fs.promises.writeFile(temporary, `${JSON.stringify({ folder }, null, 2)}\n`, "utf8");
+  await fs.promises.rename(temporary, settingsFile());
 };
 // Where the engine and the models are: the folder picked in the settings, else the environment
 // variable, else the app's own folder. Everything below reads it, so picking another folder
@@ -77,22 +152,65 @@ const filesOf = (model) => {
   return one ? [one.diffusion, one.llm, one.vae] : [];
 };
 const engineReady = () => Boolean(engine) && isChecked(path.join(engineDir(), "engine.zip"), engine.size) && fs.existsSync(path.join(engineDir(), engine.server));
-const installed = (model) => engineReady() && filesOf(model).every((key) => isChecked(filePath(key), FILES[key].size));
+const installed = (model) => {
+  const one = MODELS[model];
+  if (!one) return false;
+  return engineReady() && filesOf(model).every((key) => isChecked(filePath(key), FILES[key].size));
+};
+// A model put in the folder by hand needs the engine and the files it shares with the others,
+// not the weights it brings itself
+const installedCustom = (spec) => engineReady() && [spec.llm, spec.vae].every((key) => isChecked(filePath(key), FILES[key].size));
 // What is still to download for a model, in bytes
 const missing = (model) => {
   let bytes = engine && !engineReady() ? engine.size : 0;
   filesOf(model).forEach((key) => { if (!isChecked(filePath(key), FILES[key].size)) bytes += FILES[key].size; });
   return bytes;
 };
+// Weights put in the models folder by hand, so the settings can list them: every .gguf the app
+// did not download itself. A diffusion model published this way is the one that draws; its text
+// encoder and VAE are the models' own. The name is the file's, without its extension.
+const GGUF = /\.gguf$/i;
+const ownFiles = () => new Set(Object.keys(FILES).map((key) => FILES[key].name));
+const foundModels = () => {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.join(root(), "models"), { withFileTypes: true });
+  } catch (error) {
+    return [];
+  }
+  const own = ownFiles();
+  return entries
+    .filter((entry) => entry.isFile() && GGUF.test(entry.name) && !own.has(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => {
+      let size = 0;
+      try {
+        size = fs.statSync(path.join(root(), "models", name)).size;
+      } catch (error) {}
+      return { name, size };
+    });
+};
 const status = () => ({
   available: Boolean(engine) && enoughMemory,
   memory: enoughMemory,
   // Where the models and the engine are kept, so the settings can say it and open it, and
-  // whether that place was picked here or comes from the app or the environment
+  // whether that place was picked here, found in an older profile, or is the app's own
   folder: root(),
-  folderSet: Boolean(savedFolder()),
-  defaultFolder: path.join(app.getPath("userData"), "local-ai"),
+  folderSet: hasChoice(),
+  folderFound: !hasChoice() && Boolean(savedFolder()) && path.resolve(savedFolder()) !== path.resolve(defaultFolder()),
+  defaultFolder: defaultFolder(),
   models: Object.fromEntries(Object.keys(MODELS).map((model) => [model, { installed: installed(model), download: missing(model), size: filesOf(model).reduce((sum, key) => sum + FILES[key].size, 0) + (engine ? engine.size : 0) }])),
+  // What else is in the models folder: a diffusion model put there by hand, used with the app's
+  // own text encoder and VAE, and drawn with the steps it was made for unless said otherwise
+  // Whether each one can draw yet: its own file is here, but the text encoder and the VAE the
+  // app shares may still have to be downloaded, and the settings say so
+  custom: foundModels().map((one) => {
+    const spec = modelSpec(one.name);
+    const download = spec ? [spec.llm, spec.vae].reduce((sum, key) => sum + (isChecked(filePath(key), FILES[key].size) ? 0 : FILES[key].size), engine && !engineReady() ? engine.size : 0) : 0;
+    const ready = Boolean(spec && installedCustom(spec));
+    return { name: one.name, size: one.size, steps: spec ? spec.steps : 8, ready, download: ready ? 0 : download };
+  }),
 });
 
 class LocalError extends Error {
@@ -185,10 +303,12 @@ let installing = Promise.resolve();
 const install = (model, signal, onProgress) => {
   const run = installing.then(async () => {
     if (!engine || !enoughMemory) throw new LocalError("unsupported");
-    if (!MODELS[model]) throw new LocalError("other", "Unknown model.");
+    // A model put in the folder by hand brings its own weights: only what it shares is downloaded
+    const spec = modelSpec(model);
+    if (!spec) throw new LocalError("other", "Unknown model.");
     const parts = [];
     if (!engineReady()) parts.push({ file: engine, target: path.join(engineDir(), "engine.zip"), engine: true });
-    filesOf(model).forEach((key) => parts.push({ file: FILES[key], target: filePath(key) }));
+    (spec.custom ? [spec.llm, spec.vae] : filesOf(model)).forEach((key) => parts.push({ file: FILES[key], target: filePath(key) }));
     const total = parts.reduce((sum, one) => sum + one.file.size, 0);
     const done = parts.map(() => 0);
     let told = 0;
@@ -245,6 +365,9 @@ const removeNow = async (model) => {
   if (!MODELS[model]) return status();
   if (server && server.model === model) stopServer();
   const kept = new Set(Object.keys(MODELS).filter((other) => other !== model && installed(other)).flatMap(filesOf));
+  // A file put in the folder by hand is not the app's to remove: of a model whose sharing files
+  // another model still needs, nothing goes
+  if (kept.size && filesOf(model).every((key) => kept.has(key))) return status();
   for (const key of filesOf(model)) {
     if (kept.has(key)) continue;
     for (const one of [filePath(key), markPath(filePath(key)), `${filePath(key)}.part`]) await fs.promises.rm(one, { force: true });
@@ -305,6 +428,78 @@ const stopServer = () => {
     fs.rmSync(pidPath(), { force: true });
   } catch (error) {}
 };
+// Whether a picture the engine sent has anything drawn in it. A job after the first could come
+// back as a frame of one colour, an engine that lost its place with the graphics card, and that
+// frame was laid on the page as a blank layer. Only an 8-bit RGB or RGBA PNG is looked at, all of
+// it or not at all: anything this can't read counts as a picture, never as a blank.
+const blankPicture = (bytes) => {
+  if (bytes.length < 26 || bytes.readUInt32BE(0) !== 0x89504e47 || bytes.readUInt32BE(4) !== 0x0d0a1a0a) return false;
+  if (bytes.toString("latin1", 12, 16) !== "IHDR") return false;
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  const depth = bytes[24];
+  const colour = bytes[25];
+  if (!width || !height || width * height > 2048 * 2048 || depth !== 8 || (colour !== 2 && colour !== 6)) return false;
+  const channels = colour === 6 ? 4 : 3;
+  // Each row: a byte saying how it was filtered, then its pixels
+  const stride = width * channels + 1;
+  // The rows, whole: every chunk between the header and the end
+  const parts = [];
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const length = bytes.readUInt32BE(at);
+    const kind = bytes.toString("latin1", at + 4, at + 8);
+    if (kind === "IEND" || at + 12 + length > bytes.length) break;
+    if (kind === "IDAT") parts.push(bytes.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  if (!parts.length) return false;
+  let rows;
+  try {
+    rows = zlib.inflateSync(Buffer.concat(parts), { maxOutputLength: height * stride });
+  } catch (error) {
+    return false;
+  }
+  if (rows.length < height * stride) return false;
+  // Undone one row at a time, as the format says: each row's filter works on the row before it
+  const line = Buffer.alloc(width * channels);
+  let first = null;
+  let other = false;
+  for (let y = 0; y < height && !other; y++) {
+    const filter = rows[y * stride];
+    const from = y * stride + 1;
+    const up = y ? line.slice(0) : null;
+    for (let at = 0; at < width * channels; at++) {
+      const value = rows[from + at];
+      const left = at >= channels ? line[at - channels] : 0;
+      const above = up ? up[at] : 0;
+      const corner = up && at >= channels ? up[at - channels] : 0;
+      let add = 0;
+      if (filter === 1) add = left;
+      else if (filter === 2) add = above;
+      else if (filter === 3) add = (left + above) >> 1;
+      else if (filter === 4) {
+        const guess = left + above - corner;
+        const dl = Math.abs(guess - left);
+        const du = Math.abs(guess - above);
+        const dc = Math.abs(guess - corner);
+        add = dl <= du && dl <= dc ? left : du <= dc ? above : corner;
+      }
+      line[at] = (value + add) & 255;
+    }
+    if (!first) first = Buffer.from(line);
+    else {
+      for (let at = 0; at < width * channels && !other; at += channels) {
+        for (let k = 0; k < Math.min(3, channels); k++) {
+          if (Math.abs(line[at + k] - first[k]) > 2) {
+            other = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return !other;
+};
 const ask = async (port, route, body, signal) => {
   const response = await fetch(`http://127.0.0.1:${port}${route}`, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal } : { signal });
   const text = await response.text();
@@ -315,13 +510,32 @@ const ask = async (port, route, body, signal) => {
   if (!response.ok) throw new LocalError("local", (json && json.error && (json.error.message || json.error)) || text.slice(0, 300) || `HTTP ${response.status}`);
   return json;
 };
+// A model the app knows, or one put in the models folder by hand: the same text encoder and VAE
+// draw it, and it is called by its file's name. Null when there is no such file.
+const modelSpec = (model) => {
+  if (MODELS[model]) return Object.assign({ id: model }, MODELS[model]);
+  const name = String(model || "");
+  if (!name || name !== path.basename(name) || !GGUF.test(name)) return null;
+  const file = path.join(root(), "models", name);
+  try {
+    if (!fs.statSync(file).isFile()) return null;
+  } catch (error) {
+    return null;
+  }
+  // FLUX 2 Klein is made for 4 steps, FLUX 3 Klein for 8: a file named after neither gets 8,
+  // enough for most, and its name can say otherwise: "my-model-20steps.gguf"
+  const steps = /klein[-_. ]?2|flux[-_. ]?2/i.test(name) ? 4 : Number((name.match(/(\d+)[-_. ]?steps?/i) || [])[1]) || 8;
+  return { id: name, diffusion: null, llm: "qwen3vl", vae: "vae", steps, custom: file };
+};
 const startServer = async (model) => {
   if (server && server.model === model && server.proc.exitCode === null) return server.ready;
   stopServer();
   killLeftover();
-  const one = MODELS[model];
+  const one = modelSpec(model);
+  if (!one) throw new LocalError("notinstalled");
   const port = await freePort();
-  const args = ["--diffusion-model", filePath(one.diffusion), "--llm", filePath(one.llm), "--vae", filePath(one.vae), "--listen-ip", "127.0.0.1", "--listen-port", String(port)];
+  const diffusion = one.custom || filePath(one.diffusion);
+  const args = ["--diffusion-model", diffusion, "--llm", filePath(one.llm), "--vae", filePath(one.vae), "--listen-ip", "127.0.0.1", "--listen-port", String(port)];
   const proc = spawn(path.join(engineDir(), engine.server), args, { cwd: engineDir(), windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
   // An engine that can't start at all (missing, blocked by an antivirus) says so at once
   let failed = null;
@@ -358,46 +572,68 @@ const startServer = async (model) => {
 
 // One fill at a time: the model takes the whole graphics card
 let drawing = Promise.resolve();
+// One fill with the server as it is. A blank picture means the engine has lost its place with
+// the graphics card, which a server alive since the app's start can do: the server is then
+// stopped and the fill drawn again on a new one, once.
+const fillFrom = async ({ model, image, mask, prompt, width, height }, signal, onProgress) => {
+  onProgress({ phase: "start" });
+  const { port } = await startServer(model);
+  // Cancelled while the model was loading
+  if (signal && signal.aborted) throw new LocalError("cancelled");
+  const source = Buffer.from(image).toString("base64");
+  const body = {
+    prompt: String(prompt || "").slice(0, 4000),
+    width: Math.max(64, Math.round(width / 16) * 16),
+    height: Math.max(64, Math.round(height / 16) * 16),
+    strength: 1,
+    seed: -1,
+    init_image: source,
+    mask_image: Buffer.from(mask).toString("base64"),
+    ref_images: [source],
+    sample_params: { sample_method: "euler", sample_steps: (modelSpec(model) || MODELS[model] || { steps: 8 }).steps, guidance: { txt_cfg: 1, img_cfg: 1 } },
+    // The cheapest preview: it only says which step the drawing is at
+    preview: "proj",
+    preview_interval: 1,
+    output_format: "png",
+  };
+  const job = await ask(port, "/sdcpp/v1/img_gen", body);
+  const cancel = () => ask(port, `/sdcpp/v1/jobs/${job.id}/cancel`, {}).catch(() => {});
+  if (signal) signal.addEventListener("abort", cancel, { once: true });
+  if (signal && signal.aborted) cancel();
+  try {
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const now = await ask(port, `/sdcpp/v1/jobs/${job.id}`);
+      if (now.preview && now.preview.total_steps) onProgress({ phase: "step", step: now.preview.step, total: now.preview.total_steps });
+      if (now.status === "completed") {
+        const picture = Buffer.from(now.result.images[0].b64_json, "base64");
+        if (blankPicture(picture)) throw new LocalError("blank", "The engine drew an empty picture.");
+        return picture;
+      }
+      if (now.status === "cancelled") throw new LocalError("cancelled");
+      if (now.status === "failed") throw new LocalError("local", (now.error && now.error.message) || "The engine failed.");
+    }
+  } finally {
+    if (signal) signal.removeEventListener("abort", cancel);
+  }
+};
+const drawAgain = (error) => error instanceof LocalError && error.kind === "blank";
 const generate = ({ model, image, mask, prompt, width, height }, signal, onProgress) => {
   const run = drawing.then(async () => {
     clearTimeout(idleTimer);
-    if (!installed(model)) throw new LocalError("notinstalled");
+    // A model put in the folder by hand brings its weights: what it shares is what is checked
+    const spec = modelSpec(model);
+    if (!(spec && (spec.custom ? installedCustom(spec) : installed(model)))) throw new LocalError("notinstalled");
     if (signal && signal.aborted) throw new LocalError("cancelled");
-    onProgress({ phase: "start" });
-    const { port } = await startServer(model);
-    // Cancelled while the model was loading
-    if (signal && signal.aborted) throw new LocalError("cancelled");
-    const picture = Buffer.from(image).toString("base64");
-    const body = {
-      prompt: String(prompt || "").slice(0, 4000),
-      width: Math.max(64, Math.round(width / 16) * 16),
-      height: Math.max(64, Math.round(height / 16) * 16),
-      strength: 1,
-      seed: -1,
-      init_image: picture,
-      mask_image: Buffer.from(mask).toString("base64"),
-      ref_images: [picture],
-      sample_params: { sample_method: "euler", sample_steps: MODELS[model].steps, guidance: { txt_cfg: 1, img_cfg: 1 } },
-      // The cheapest preview: it only says which step the drawing is at
-      preview: "proj",
-      preview_interval: 1,
-      output_format: "png",
-    };
-    const job = await ask(port, "/sdcpp/v1/img_gen", body);
-    const cancel = () => ask(port, `/sdcpp/v1/jobs/${job.id}/cancel`, {}).catch(() => {});
-    if (signal) signal.addEventListener("abort", cancel, { once: true });
-    if (signal && signal.aborted) cancel();
+    const asked = { model, image, mask, prompt, width, height };
     try {
-      for (;;) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        const now = await ask(port, `/sdcpp/v1/jobs/${job.id}`);
-        if (now.preview && now.preview.total_steps) onProgress({ phase: "step", step: now.preview.step, total: now.preview.total_steps });
-        if (now.status === "completed") return Buffer.from(now.result.images[0].b64_json, "base64");
-        if (now.status === "cancelled") throw new LocalError("cancelled");
-        if (now.status === "failed") throw new LocalError("local", (now.error && now.error.message) || "The engine failed.");
-      }
-    } finally {
-      if (signal) signal.removeEventListener("abort", cancel);
+      return await fillFrom(asked, signal, onProgress);
+    } catch (error) {
+      // A blank frame is the engine's, not the request's: a fresh server draws it again
+      if (!drawAgain(error) || (signal && signal.aborted)) throw error;
+      console.warn("Local Generative Fill: an empty picture, the engine starts again");
+      stopServer();
+      return await fillFrom(asked, signal, onProgress);
     }
   });
   drawing = run.catch(() => {}).then(() => {
@@ -428,8 +664,9 @@ const setFolder = async (folder) => {
     if (next === root()) return status();
     stopServer();
     chosen = next;
-    await fs.promises.mkdir(settingsFile(), { recursive: true });
-    await fs.promises.writeFile(settingsFile(), `${JSON.stringify({ folder: next }, null, 2)}\n`, "utf8");
+    // mkdir(file) once sat here and made a directory where the settings belong: every write
+    // after it failed, and the folder was forgotten at the next start. The file is made whole.
+    await writeChoice(next);
     if (next) await fs.promises.mkdir(root(), { recursive: true });
     return status();
   });
@@ -455,10 +692,12 @@ const freeSpace = () => {
 // the environment's and the app's own. The settings offer to copy them over.
 const usedFolders = () => {
   const here = path.resolve(root());
-  const places = [];
-  if (process.env.TYPER_LOCAL_AI_DIR) places.push(process.env.TYPER_LOCAL_AI_DIR);
-  places.push(path.join(app.getPath("userData"), "local-ai"));
-  return places.filter((one, at, all) => one && path.resolve(one) !== here && fs.existsSync(one) && all.indexOf(one) === at);
+  // The profiles of earlier versions too: an update that changed the profile's name must not
+  // look like a lost download
+  const places = knownFolders().slice();
+  const chosenNow = savedChoice();
+  if (chosenNow) places.push(chosenNow);
+  return places.filter((one, at, all) => one && path.resolve(one) !== here && all.findIndex((other) => path.resolve(other) === path.resolve(one)) === at && fs.existsSync(one) && holdsModels(one));
 };
 // The files a model needs, so a copy moves them all: the engine, the weights, and their marks
 const filesIn = (folder) => {
@@ -521,4 +760,8 @@ const migrate = (from, onProgress) => {
   return run;
 };
 
-module.exports = { status, install, remove, generate, stopServer, folder: root, setFolder, freeSpace, usedFolders, migrate, settingsFile, LocalError };
+module.exports = {
+  status, install, remove, generate, stopServer, folder: root, setFolder, freeSpace, usedFolders, migrate, settingsFile, LocalError,
+  // The parts a test can run without an engine, a window or a graphics card
+  test: { blankPicture, savedFolder, hasChoice, adopted, writeChoice, settingsFile, foundModels, modelSpec, remember: (folder) => { chosen = folder; } },
+};

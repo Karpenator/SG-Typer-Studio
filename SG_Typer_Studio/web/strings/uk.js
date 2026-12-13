@@ -1029,5 +1029,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "Наборів та операцій поки немає",
     "Include Layer Effects": "Включає ефекти шару",
     "Include Layer Blending Options": "Включає параметри накладання шару",
+    "Brightness/Contrast…": "Яскравість/Контраст…",
+    "Hue/Saturation…": "Відтінок/Насиченість…",
+    "Brightness/Contrast": "Яскравість/Контраст",
+    "Hue/Saturation": "Відтінок/Насиченість",
+    "Brightness": "Яскравість",
+    "Contrast": "Контраст",
   },
 });

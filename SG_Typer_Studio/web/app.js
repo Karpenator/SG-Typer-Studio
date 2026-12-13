@@ -83,8 +83,24 @@
   /* ------------------------------- icons ------------------------------- */
 
   const SVG = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
-  // A slim wand with its sparkle concentrated at the tip, as in Photoshop's Magic Wand.
-  const wandPaths = (sparkFill = "none") => `<path d="M3 21 16.8 7.2"/><path d="m12.2 8.2 4 4"/><path d="M18 1 19.2 4 22.5 5.2 19.2 6.4 18 10 16.8 6.4 13.5 5.2 16.8 4Z" fill="${sparkFill}" stroke="none"/><path d="M22 11v3m-1.5-1.5h3"/>`;
+  // The Magic Wand as the drawing that came with the request: a wand from its rounded end at the
+  // lower right up to a hollow tip at the upper left, and three four-pointed stars over it.
+  // Measured on the drawing (236 square), then drawn on the icons' own 24-unit grid, so that the
+  // toolbar's icon and the tool's own pointer are the same picture at any size.
+  const wandStar = (cx, cy, r) => {
+    const w = r * 0.22;
+    return `M${cx} ${cy - r}Q${cx + w} ${cy - w} ${cx + r} ${cy}Q${cx + w} ${cy + w} ${cx} ${cy + r}Q${cx - w} ${cy + w} ${cx - r} ${cy}Q${cx - w} ${cy - w} ${cx} ${cy - r}Z`;
+  };
+  // The big star to the left of the tip, and two smaller ones: above the wand's tip, and below the
+  // big one. The wand's half-width is the stars' own unit, 1.42
+  const WAND_STARS = `${wandStar(6.4, 6.15, 3.1)}${wandStar(13.9, 6.1, 2.3)}${wandStar(5.5, 12.9, 2.0)}`;
+  const WAND_BODY = "M19.4 19.2 10.9 10.1";  // from the rounded end to the edge of the tip
+  const WAND_TIP = { cx: 9.9, cy: 9.1, r: 1.0, width: 0.85 };  // the hollow end: outer 1.42, inner 0.57
+  // `ink` draws the wand: its body, the ring of its tip, and the stars, all in one weight
+  const wandPaths = (ink) =>
+    `<path d="${WAND_BODY}" fill="none" stroke="${ink}" stroke-width="2.84" stroke-linecap="round"/>` +
+    `<circle cx="${WAND_TIP.cx}" cy="${WAND_TIP.cy}" r="${WAND_TIP.r}" fill="none" stroke="${ink}" stroke-width="${WAND_TIP.width}"/>` +
+    `<path d="${WAND_STARS}" fill="${ink}" stroke="none"/>`;
   // The tools' icons are Lucide's (lucide.dev, ISC, see vendor/LICENSE-lucide.txt), or drawn on its grid when it has none:
   // ellipse, polygon, clean, sfx
   const ICON = {
@@ -351,6 +367,28 @@
       if (first.select) first.select();
     } else yes.focus();
   });
+  // A panel as narrow as Levels covers the page it previews: it is moved by its title, and left
+  // where it was found for the next one
+  const dragModal = () => {
+    const modal = ui.modal;
+    const head = modal.querySelector(".modal__head");
+    if (!head) return;
+    head.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      const [x0, y0] = (modal.style.translate || "0px 0px").split(" ").map((value) => parseFloat(value) || 0);
+      const { clientX, clientY } = event;
+      head.setPointerCapture(event.pointerId);
+      const move = (e) => { modal.style.translate = `${x0 + e.clientX - clientX}px ${y0 + e.clientY - clientY}px`; };
+      const stop = () => {
+        head.removeEventListener("pointermove", move);
+        head.removeEventListener("pointerup", stop);
+        head.removeEventListener("pointercancel", stop);
+      };
+      head.addEventListener("pointermove", move);
+      head.addEventListener("pointerup", stop);
+      head.addEventListener("pointercancel", stop);
+    });
+  };
 
   /* ---------------------------- the colour picker -------------------------- */
 
@@ -4101,7 +4139,7 @@
   const cantRunText = (now, model) => fill(T(now.memory === false ? "{model} needs a computer with at least 16 GB of memory." : "{model} doesn't run on this computer."), { model });
   // FLUX on this computer is downloaded the first time it's used, once agreed: about 6 GB
   const agreeToDownload = async (account) => {
-    if (Gen.isLocal(account.service) && Gen.isFlux(Gen.modelOf(account))) {
+    if (Gen.isLocal(account.service) && Gen.isFluxLike(Gen.modelOf(account))) {
       const now = await Gen.localStatus().catch(() => null);
       if (now && !now.available) {
         await dialog({ title: modelName(account), body: cantRunText(now, modelName(account)), ok: T("Close"), cancel: false });
@@ -4185,6 +4223,12 @@
         options(qualitySelect, qualities.map(([value, usd]) => [value, `${QUALITY_NAMES[value] || value} · ${money(usd)}`]));
         qualitySelect.value = Gen.qualityOf({ quality }, service, model);
       }
+      // The two models the app downloads itself, and a file put in the models folder by hand
+      // beside them: the same kind of model, but its own weights and its own steps
+      // LaMa Manga is one of those two lists too, but it draws in the browser: only the models
+      // the app runs itself take this line
+      const builtIn = Boolean(Gen.SERVICES[service].models.some(([id]) => id === model)) && Gen.isFluxLike(model);
+      const found = Gen.isLocal(service) && !builtIn && Gen.isFluxLike(model) ? [model, model] : null;
       if (service === "custom") {
         price.textContent = apiModes.custom === "json"
           ? T("Uses the OpenRouter-compatible JSON /images endpoint below, with the selection in input_references. A local server may work without a key.")
@@ -4195,7 +4239,7 @@
         price.textContent = model !== "firefly-fill"
           ? fill(T("{model} edits the image from your prompt; TypeR keeps the result inside your selection. With no prompt, it removes lettering. Uses Adobe premium generative credits. Photoshop can stay closed."), { model: modelName({ service, custom }, model) })
           : T("Uses your Adobe plan's generative credits. Photoshop can stay closed. Experimental connection to Firefly web.");
-      } else if (one && one.free && Gen.isFlux(model)) {
+      } else if (one && one.free && builtIn) {
         // FLUX on this computer: what it is, then a way to free its room once it's here (its size,
         // and whether it's downloaded, are in the list of models)
         const named = modelName({ custom, service }, model);
@@ -4221,7 +4265,11 @@
           const where = document.createElement("code");
           where.className = "gensettings__path";
           where.textContent = now.folder;
-          where.title = now.folderSet ? T("Chosen here. Empty folder: the app's own place is used again.") : T("The app's own place. Choose another folder under The Models' Folder.");
+          where.title = now.folderSet
+            ? T("Chosen here. Empty folder: the app's own place is used again.")
+            : now.folderFound
+            ? T("Found in an earlier profile, with its models: they need no downloading again.")
+            : T("The app's own place. Choose another folder under The Models' Folder.");
           folderLine.append(where);
           if (free && free.free) {
             const room = document.createElement("span");
@@ -4342,6 +4390,42 @@
           }
           price.append(" ", line);
         });
+      } else if (found && one && one.free) {
+        // A model put in the folder by hand: it draws with the app's own text encoder and VAE,
+        // and those may still have to be downloaded (its own file is the user's)
+        const named = modelName({ custom, service }, model);
+        price.textContent = fill(T("Free, on this computer: {model} was found in the models folder. It draws with the same text encoder and VAE as the others, and with its own weights."), { model: named });
+        const line = document.createElement("span");
+        line.className = "gensettings__local";
+        price.append(" ", line);
+        Gen.localStatus().then((now) => {
+          const mine = now && (now.custom || []).find((entry) => entry.name === model);
+          if (!mine || !line.isConnected) return;
+          if (mine.ready) line.textContent = fill(T("Ready: {steps} steps."), { steps: mine.steps });
+          else {
+            line.textContent = `${fill(T("The text encoder and the VAE it shares need {size} more: "), { size: sizeText(mine.download) })} `;
+            const install = document.createElement("button");
+            install.type = "button";
+            install.className = "btn btn--small";
+            install.textContent = T("Download");
+            install.addEventListener("click", async () => {
+              install.disabled = true;
+              try {
+                await Gen.localInstall(model, (step) => {
+                  if (step.phase === "download" && step.total) line.textContent = fill(T("Downloading {model}: {percent}%"), { model: named, percent: Math.floor(step.loaded / step.total * 100) });
+                }, listeners.signal);
+                if (price.isConnected) showModels();
+              } catch (error) {
+                if (error.name !== "AbortError" && price.isConnected) {
+                  line.textContent = generativeMessage(error, { service: "local", models: { local: model }, custom });
+                  line.append(" ", install);
+                  install.disabled = false;
+                }
+              }
+            });
+            line.appendChild(install);
+          }
+        });
       } else if (one && one.free) {
         // Free, after a download: says whether it's done
         price.textContent = T("Free, without a key: the model runs in this browser and takes no prompt, it redraws the selection from what surrounds it. It downloads once (234 MB), then works offline.");
@@ -4367,10 +4451,24 @@
       if (!Gen.isLocal(service)) return;
       Gen.localStatus().then((now) => {
         if (!now || !now.models || !modelSelect.isConnected || turn !== modelsTurn) return;
+        // A model put in the folder by hand is new here: the list takes it, with the model just
+        // chosen still chosen
+        const found = (now.custom || []).map((one) => one.name);
+        if (found.some((name) => !Array.from(modelSelect.options).some((option) => option.value === name))) {
+          const keep = modelSelect.value;
+          options(modelSelect, Gen.modelsOf({ models, custom }, service).map(([id, text]) => [id, text]));
+          modelSelect.value = keep && Array.from(modelSelect.options).some((option) => option.value === keep) ? keep : Gen.modelOf({ models, custom }, service);
+          showPrice();
+        }
         Array.from(modelSelect.options).forEach((option) => {
+          const custom = (now.custom || []).find((one) => one.name === option.value);
+          if (custom) {
+            option.textContent += ` · ${sizeText(custom.size)}${custom.ready ? ` · ${T("Downloaded")}` : ""}`;
+            return;
+          }
           const here = now.models[option.value];
           const bytes = here && (here.installed ? here.size : here.download);
-          if (!bytes || !Gen.isFlux(option.value)) return;
+          if (!bytes || !Gen.isFluxLike(option.value)) return;
           option.textContent += ` · ${sizeText(bytes)}${here.installed ? ` · ${T("Downloaded")}` : ""}`;
         });
       });
@@ -4694,7 +4792,8 @@
       case "adobeauth": return T("Reconnect to Adobe in Generative Fill settings.");
       case "adobeaccess": return T("Adobe refused access to Firefly. Check your plan and account on the Firefly website.") + detail;
       case "download": return fill(T("{model} couldn't be downloaded. Check the connection and try again."), { model: modelName(settings) }) + detail;
-      case "local": return (Gen.isFlux(Gen.modelOf(settings)) ? fill(T("{model} couldn't run on this computer."), { model: modelName(settings) }) : T("LaMa Manga couldn't run in this browser.")) + detail;
+      case "local": return (Gen.isFluxLike(Gen.modelOf(settings)) ? fill(T("{model} couldn't run on this computer."), { model: modelName(settings) }) : T("LaMa Manga couldn't run in this browser.")) + detail;
+      case "blank": return fill(T("{model} drew an empty picture, even after the engine started again. Try the area once more, or a smaller one."), { model: modelName(settings) });
       case "endpoint": return T("Check the custom API base URL in Generative Fill settings.") + detail;
       case "key": return fill(T("{service} refused the key. Check it in Generative Fill's settings."), { service }) + detail;
       case "quota": return fill(T("{service} says the quota or the balance is used up."), { service }) + detail;
@@ -4848,6 +4947,10 @@
       schedule(false);
     }
   };
+  // The model on this computer has one server and one graphics card: two areas asked at once
+  // reached it as two jobs, and every job after the first came back without a picture. Such a
+  // generation goes alone, and the others wait their turn, whatever GEN_AT_ONCE allows.
+  const alone = (job) => Boolean(job.account) && Gen.isLocal(job.account.service);
   const startJobs = () => {
     // A page closed before its turn came: nothing to wait for
     genJobs.slice().forEach((job) => {
@@ -4866,6 +4969,7 @@
         next = Math.min(next, until);
         return;
       }
+      if ((alone(job) && running > 0) || genJobs.some((other) => other !== job && alone(other) && (other.state === "drawing" || other.state === "aligning"))) return;
       running++;
       runJob(job);
     });
@@ -6612,19 +6716,31 @@
     if (!brushAt || !BRUSHING_TOOLS.has(app.tool) || !app.doc || gesture || !ui.editor.hidden) return;
     placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (app.brush.size / 2) * view().zoom));
   };
+  // A stroke under way whose own tool draws where the brush is, in retouch.js (the Spot Healing
+  // Brush's circles) or in this file (a dab on the page): the ring is the pointer there, so it
+  // has to follow the stroke. It used to be placed only for the tools that stamp with it, and
+  // the Spot Healing Brush's circle then stayed behind at the press while the healing went on.
+  const ringedStroke = (current) => Boolean(current) && (current.kind === "stroke" || (current.kind === "retouch" && current.tool === "heal"));
   const ADAPTIVE_CURSOR_TOOLS = new Set(["wand", "magicEraser", "clean", "rectangle", "ellipse", "lasso", "polygon", "crop", "gradient"]);
   const adaptiveCursor = (kind, color) => {
-    // Choose the higher-contrast ink for the page pixel, rather than for the stage's theme.
+    // Choose the higher-contrast ink for the page pixel, rather than for the stage's theme. The
+    // other ink goes under the drawing as a thin halo: a wand, unlike a crosshair, is a picture
+    // rather than lines, and a black one vanished on a black page.
     const lightness = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
     const ink = lightness >= 150 ? "#000000" : "#ffffff";
+    const halo = ink === "#000000" ? "#ffffff" : "#000000";
     const paths = {
       crosshair: '<path d="M12 2v7m0 6v7M2 12h7m6 0h7"/>',
-      wand: wandPaths(ink),
+      // The tool's own picture, as the toolbar shows it and the CSS cursor draws it
+      wand: `<g fill="${halo}" fill-opacity="0.6" stroke="${halo}" stroke-opacity="0.6" stroke-linejoin="round"><path d="${WAND_STARS}" stroke-width="2.2"/><path d="${WAND_BODY}" fill="none" stroke-width="4.6" stroke-linecap="round"/><circle cx="${WAND_TIP.cx}" cy="${WAND_TIP.cy}" r="${WAND_TIP.r}" fill="none" stroke-width="2.4"/></g>` +
+        `<path d="${WAND_STARS}" fill="${ink}" stroke="none"/><path d="${WAND_BODY}" fill="none" stroke="${ink}" stroke-width="2.84" stroke-linecap="round"/><circle cx="${WAND_TIP.cx}" cy="${WAND_TIP.cy}" r="${WAND_TIP.r}" fill="none" stroke="${ink}" stroke-width="${WAND_TIP.width}"/>`,
       // The loupe's lens: a ring around the pixel a click would take, as TypeR Studio's own sampler
       eyedropper: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.6" fill="' + ink + '" stroke="none"/><path d="M12 1v3.5M12 19.5V23M1 12h3.5M19.5 12H23"/>',
     };
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths[kind] || paths.crosshair}</svg>`;
-    const hotspot = kind === "wand" ? "18 5" : "12 12";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths[kind] || paths.crosshair}</svg>`;
+    // The wand clicks with its tip: 9.9, 9.1 of the 24-unit grid, which is 13, 12 of the 32 units
+    // the pointer is drawn at — the same hotspot the CSS cursor has
+    const hotspot = kind === "wand" ? "13 12" : "16 16";
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hotspot}, crosshair`;
   };
   // The cursor this code put on the stage, so it can be taken off again. Leaving it as an inline
@@ -7609,7 +7725,7 @@
       brushAt = [event.clientX - rect.left, event.clientY - rect.top];
       // A stroke under way keeps its ring on the pointer too: the ring is the only thing that
       // says where the brush is while it paints, and the pointer itself is hidden by it
-      if (gesture && gesture.kind === "stroke") placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (app.brush.size / 2) * view().zoom));
+      if (ringedStroke(gesture)) placeBrushRing(brushAt[0], brushAt[1], Math.max(1, (app.brush.size / 2) * view().zoom));
       else showBrushAtPointer();
     }
     if ((tool === "move" || !ui.editor.hidden) && !gesture && app.doc) {
@@ -7916,6 +8032,8 @@
     }
     if (kind === "retouch") {
       window.TypeRRetouch.up(current, event, point, cancelled);
+      // The stroke is over: the ring follows the pointer again, at the brush it has now
+      if (BRUSHING_TOOLS.has(app.tool)) showBrushAtPointer();
       return;
     }
     if (kind === "transform") {
@@ -13664,10 +13782,10 @@
     } else if (event.key === "Home" || event.key === "End") {
       act();
       if (rows.length) ops.selectLayer(rows[event.key === "Home" ? rows.length - 1 : 0].id);
-    } else if (event.key === " ") {
-      act();
-      const layer = activeLayer();
-      if (layer) ops.toggleLayer(layer.id);
+    } else if (event.code === "Space" || event.key === " ") {
+      // Space is the hand, everywhere on the page as in Photoshop. The list used to take it, to
+      // show or hide the layer: holding it did nothing at all — no hand, no pan, no ring.
+      return;
     } else if (event.key === "Enter" || event.key === "F2") {
       act();
       const layer = activeLayer();
@@ -14192,28 +14310,135 @@
       ready: () => ui.modal.classList.add("modal--levels"),
     });
     // The page has to be seen: the window moves by its title
-    const modal = ui.modal;
-    const head = modal.querySelector(".modal__head");
-    head.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      const [x0, y0] = (modal.style.translate || "0px 0px").split(" ").map((value) => parseFloat(value) || 0);
-      const { clientX, clientY } = event;
-      head.setPointerCapture(event.pointerId);
-      const move = (e) => { modal.style.translate = `${x0 + e.clientX - clientX}px ${y0 + e.clientY - clientY}px`; };
-      const stop = () => {
-        head.removeEventListener("pointermove", move);
-        head.removeEventListener("pointerup", stop);
-        head.removeEventListener("pointercancel", stop);
-      };
-      head.addEventListener("pointermove", move);
-      head.addEventListener("pointerup", stop);
-      head.addEventListener("pointercancel", stop);
-    });
+    dragModal();
     const answer = await pending;
-    modal.style.translate = "";
+    ui.modal.style.translate = "";
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     ops.levelsEnd(answer && !plain() ? levelsTables(channels) : null);
+  };
+
+  /* ---- Image > Brightness/Contrast and Hue/Saturation: on the pixels, with a preview ---- */
+  // The same start as Levels: the active layer, or the selected part of it. The two adjustments
+  // say what they do to a colour, and every change of a slider is a short pass over the pixels.
+  const plainColour = (kind) => (kind === "tone" ? { brightness: 0, contrast: 1 } : { hue: 0, saturation: 1 });
+  const isPlainColour = (settings) => (settings.contrast !== undefined
+    ? settings.brightness === 0 && settings.contrast === 1
+    : settings.hue === 0 && settings.saturation === 1);
+  const showColour = async (kind) => {
+    if (pixelsOnly()) return;
+    settleForResize();
+    const begun = ops.levelsBegin();
+    if (begun.error) {
+      const why = {
+        none: T("Select a pixel layer first."),
+        locked: T("This layer is locked."),
+        empty: T("This layer has no pixels."),
+        outside: T("The selection is outside this layer."),
+      };
+      toast(why[begun.error]);
+      return;
+    }
+    const settings = plainColour(kind);
+    let previewOn = true;
+    const make = (tag, className, parent, text) => {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      if (parent) parent.appendChild(el);
+      return el;
+    };
+    const body = make("div", "levels colour-adjust");
+    const top = make("div", "levels__top", body);
+    const reset = make("button", "btn", top, T("Reset"));
+    reset.type = "button";
+    const rows = kind === "tone"
+      ? [["brightness", T("Brightness"), -100, 100, 1], ["contrast", T("Contrast"), 0, 200, 1]]
+      : [["hue", T("Hue"), -180, 180, 1], ["saturation", T("Saturation"), 0, 200, 1]];
+    const sliders = rows.map(([key, label, min, max, step]) => {
+      const row = make("label", "colour-adjust__row", body);
+      const name = make("span", "colour-adjust__name", row, label);
+      // A range for the hand, a number for the value: the same setting in both
+      const range = make("input", null, row);
+      range.type = "range";
+      range.min = String(min);
+      range.max = String(max);
+      range.step = String(step);
+      range.value = String(settings[key]);
+      const number = make("input", "colour-adjust__value", row);
+      number.type = "number";
+      number.min = String(min);
+      number.max = String(max);
+      number.step = String(step);
+      number.value = String(settings[key]);
+      const set = (value, from) => {
+        const at = Math.min(max, Math.max(min, Number(value)));
+        if (!Number.isFinite(at)) return;
+        settings[key] = at;
+        if (from !== range) range.value = String(at);
+        if (from !== number) number.value = String(at);
+        queue();
+      };
+      range.addEventListener("input", () => set(range.value, range));
+      number.addEventListener("input", () => set(number.value, number));
+      showSliderFill(range);
+      name.title = label;
+      return { key, range, number };
+    });
+    const foot = make("div", "levels__foot", body);
+    make("span", "levels__where", foot, begun.selection ? fill(T("Selection on {layer}"), { layer: begun.name }) : fill(T("Layer: {layer}"), { layer: begun.name }));
+    const previewRow = make("label", "levels__preview", foot);
+    const previewBox = make("input", null, previewRow);
+    previewBox.type = "checkbox";
+    previewBox.checked = true;
+    make("span", null, previewRow, T("Preview"));
+    previewBox.addEventListener("change", () => {
+      previewOn = previewBox.checked;
+      queue();
+    });
+    let shown = "";
+    let frame = 0;
+    const queue = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const changed = previewOn && !isPlainColour(settings);
+        const key = changed ? JSON.stringify(settings) : "";
+        if (key === shown) return;
+        shown = key;
+        ops.levelsPreview(null, changed ? PS.colourShift(settings) : null);
+      });
+    };
+    const show = (retype) => {
+      sliders.forEach(({ key, range, number }) => {
+        if (document.activeElement === range) number.value = String(settings[key]);
+        else if (document.activeElement !== number) {
+          range.value = String(settings[key]);
+          number.value = String(settings[key]);
+        }
+        showSliderFill(range);
+      });
+      reset.disabled = isPlainColour(settings);
+      queue();
+    };
+    reset.addEventListener("click", () => {
+      Object.assign(settings, plainColour(kind));
+      show(true);
+    });
+    show(true);
+    const pending = dialog({
+      title: T(kind === "tone" ? "Brightness/Contrast" : "Hue/Saturation"),
+      body,
+      // As narrow as Levels, and beside the page rather than over it
+      ready: () => ui.modal.classList.add("modal--levels"),
+    });
+    dragModal();
+    const answer = await pending;
+    ui.modal.style.translate = "";
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    const changed = answer && !isPlainColour(settings);
+    ops.levelsEnd(null, kind === "tone" ? "Brightness/Contrast" : "Hue/Saturation", changed ? PS.colourShift(settings) : null);
   };
 
   /* ---- Image > Curves: a non-destructive adjustment row above the active layer ---- */
@@ -16186,6 +16411,9 @@
     ["Image", [
       { label: "Levels…", keys: "Cmd+L", enabled: hasDoc, action: showLevels },
       { label: "Curves…", keys: "Cmd+M", enabled: hasDoc, action: showCurves },
+      // Photoshop's own place for them, just under Curves
+      { label: "Brightness/Contrast…", enabled: hasDoc, action: () => showColour("tone") },
+      { label: "Hue/Saturation…", keys: "Cmd+U", enabled: hasDoc, action: () => showColour("colour") },
       // On a mask or the Quick Mask: black and white change places
       { label: "Invert", keys: "Cmd+I", enabled: () => Boolean(maskedTarget() || (app.doc && app.doc.state.quickMask)), action: invertTarget },
       null,

@@ -277,6 +277,30 @@ test("A closed rail panel is not visible, so Window > Line Breaks opens it again
   assert.deepEqual([layers.style.left, layers.style.top, layers.style.height], layersAt, "in its own place");
 });
 
+test("A panel whose saved height collapsed still opens, with room to show itself", () => {
+  // The user's Line Breaks panel could not be opened at all: a layout saved with no height for
+  // it (a shorter window, or a column dragged together) laid it out 0 px tall. The Window menu
+  // then ticked a panel that showed nothing, and the next click only unticked it.
+  const layout = {
+    version: 2, tools: "left",
+    columns: { left: { width: 250, panels: [] }, right: { width: 310, panels: ["typer", "navigator", "color", "layers", "character", "breaks", "history"] } },
+    heights: { typer: 400, navigator: 200, color: 240, layers: 260, character: 200, breaks: 0, history: 120 },
+    hidden: {}, floating: {}, rail: ["styles", "brushes", "actions", "sfx"], railOpen: null, railRects: {}, tabs: {}, order: [], dockOf: {}, sideShown: null,
+  };
+  const run = workspace(layout);
+  const pane = run.elements["breaks"];
+  assert.ok(parseFloat(pane.style.height) >= 120, `a collapsed panel is given its height back (${pane.style.height})`);
+  // Closed on the page and opened from the menu: room is made for it
+  const shut = { ...layout, hidden: { breaks: true } };
+  const second = workspace(shut);
+  const again = second.elements["breaks"];
+  assert.equal(again.hidden, true);
+  second.window.TypeRWorkspace.toggle("breaks");
+  assert.equal(again.hidden, false);
+  assert.ok(parseFloat(again.style.height) >= 120, "opened by the menu, it has room to show itself");
+  assert.equal(second.window.TypeRWorkspace.isVisible("breaks"), true);
+});
+
 test("Shift+L belongs to the Line Breaks panel, and to no tool", () => {
   const app = fs.readFileSync(path.join(root, "web/app.js"), "utf8");
   // The Window menu shows Shift+L for Line Breaks: a tool holding the same keys would act instead

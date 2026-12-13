@@ -34,6 +34,9 @@ src += `
     brushAtSet: (point) => { brushAt = point; },
     showBrushAtPointer: () => showBrushAtPointer(),
     endStrokeOf: (current) => endStrokeOf(current),
+    ringAt: () => [ui.brushRing.getAttribute("cx"), ui.brushRing.getAttribute("cy")],
+    ringedStroke: (current) => ringedStroke(current),
+    handleKey: (event, fromPanel) => handleKey(event, fromPanel),
   };
 })();
 `;
@@ -304,6 +307,49 @@ const pickerInput = () => {
   check("a hover leaving the stage takes the ring with it", !t.ringShown() && !t.ringClass());
 }
 
+// The Spot Healing Brush draws its own circles where the stroke is, so the pointer is hidden for
+// the ring. The ring used to be placed only for the tools that stamp with it, and the healing
+// circle then stayed behind at the press while the healing went on.
+{
+  t.setTool("heal");
+  t.brushAtSet([120, 140]);
+  t.showSampling(move({ clientX: 120, clientY: 140 }));
+  check("the Spot Healing Brush shows its ring before the press", t.ringShown() && t.ringClass());
+  // The press: retouch.js takes the gesture, as it does from app.js's own pointerdown
+  t.setGesture({ kind: "retouch", tool: "heal", points: [], size: 40, slop: 0 });
+  check("a retouch stroke is one the ring follows", t.ringedStroke(t.gesture()));
+  // A move under the captured pointer, through the stage's own listener: the ring is placed by
+  // the pointer's move, not by the sampling above it. The stage's box is 20, 30 from the window's.
+  t.ui.stage.getBoundingClientRect = () => ({ left: 20, top: 30, width: 1000, height: 800 });
+  const at = [120, 140];
+  (t.stageListeners("pointermove") || []).forEach((fn) => fn(move({ clientX: 260, clientY: 300 })));
+  check("the healing ring follows the stroke's pointer", t.ringShown() && t.ringClass() && t.ringAt().join(",") === "240,270", t.ringAt().join(","));
+  // A tool that draws no ring of its own has none during its drag
+  t.setTool("gradient");
+  t.brushAtSet([80, 90]);
+  t.showSampling(move({ clientX: 80, clientY: 90 }));
+  check("a gradient keeps no healing ring", !t.ringShown());
+  // A gradient drag is not the brush's: its ends have their own pointers, no ring over them
+  t.setTool("gradient");
+  check("a gradient's drag is not a ringed stroke", !t.ringedStroke({ kind: "retouch", tool: "gradient" }));
+  t.setGesture(null);
+  t.setTool("brush");
+}
+
+// Space is the hand, with any tool. The Layers panel has keys of its own, and it used to take
+// Space for itself, to show or hide the layer: holding it there did nothing at all — no hand, no
+// pan, and the healing brush left no ring. The list now lets it go, to the page's own keyboard.
+{
+  const app = fs.readFileSync(path.join(__dirname, "..", "..", "web", "app.js"), "utf8");
+  const from = app.indexOf('ui.layers.addEventListener("keydown"');
+  const list = app.slice(from, app.indexOf("// Photoshop's steps: 2 points", from));
+  const branch = list.match(/\} else if \(([^)]*Space[^)]*)\) \{([\s\S]*?)\} else if/);
+  // The branch is its comment and a bare `return`: no key taken, no layer touched
+  const body = branch ? branch[2].replace(/\/\/[^\n]*/g, "").trim() : "";
+  const stepsAside = body === "return;";
+  check("the Layers list leaves Space to the page, for the hand", list.length > 0 && stepsAside);
+}
+
 // The eyedropper's loupe: the page's pixels in a square around the pointer, its colour under them.
 // It comes and goes with the pointer and with a click, and never stays behind.
 {
@@ -333,6 +379,6 @@ console.log(`\n${checks.length - failed}/${checks.length} checks`);
 const test = require("node:test");
 const assert = require("node:assert/strict");
 test("Every tool keeps a pointer on the stage when the mouse moves", () => {
-  assert.equal(checks.length, ALL.length + 30, "each tool was moved, Alt's meaning was watched, and so were the brush's ring and the Color Picker");
+  assert.equal(checks.length, ALL.length + 36, "each tool was moved, Alt's meaning was watched, and so were the brush's ring, the healing ring and the Color Picker");
   assert.equal(failed, 0, `${failed} of ${checks.length} checks failed`);
 });

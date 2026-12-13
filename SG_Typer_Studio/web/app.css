@@ -233,12 +233,22 @@ input[type="range"]:disabled::-moz-range-thumb { background: var(--muted); }
 /* Two fingers zooming on a touch screen: the page alone, to see the text as it will be */
 .stage.is-pinching #over-screen { visibility: hidden; }
 .stage[data-tool="magicEraser"], .stage[data-tool="clean"], .stage[data-tool="rectangle"], .stage[data-tool="ellipse"], .stage[data-tool="lasso"], .stage[data-tool="polygon"], .stage[data-tool="crop"] { cursor: crosshair; }
-.stage[data-tool="wand"] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21 16.8 7.2'/%3E%3Cpath d='m12.2 8.2 4 4'/%3E%3Cpath d='M18 1 19.2 4 22.5 5.2 19.2 6.4 18 10 16.8 6.4 13.5 5.2 16.8 4Z' fill='%23000' stroke='none'/%3E%3Cpath d='M22 11v3m-1.5-1.5h3'/%3E%3C/svg%3E") 18 5, crosshair; }
+/* The Magic Wand's own pointer is the toolbar's icon, a pixel of it at the hotspot: the tip of
+   the wand. It is drawn twice, as the brush's ring is, so that it reads on a light page and on
+   a dark one. adaptiveCursor (app.js) puts the same drawing up from the page's pixel; this is
+   the one a pointer that has not moved yet wears. */
+.stage[data-tool="wand"] { cursor: url("data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"%3E%3Cg fill="#fff" fill-opacity="0.6" stroke="#fff" stroke-opacity="0.6" stroke-linejoin="round"%3E%3Cpath d="M6.4 3.0500000000000003Q7.082000000000001 5.468 9.5 6.15Q7.082000000000001 6.832000000000001 6.4 9.25Q5.718 6.832000000000001 3.3000000000000003 6.15Q5.718 5.468 6.4 3.0500000000000003ZM13.9 3.8Q14.406 5.593999999999999 16.2 6.1Q14.406 6.606 13.9 8.399999999999999Q13.394 6.606 11.600000000000001 6.1Q13.394 5.593999999999999 13.9 3.8ZM5.5 10.9Q5.94 12.46 7.5 12.9Q5.94 13.34 5.5 14.9Q5.06 13.34 3.5 12.9Q5.06 12.46 5.5 10.9Z" stroke-width="2.2"/%3E%3Cpath d="M19.4 19.2 10.9 10.1" fill="none" stroke-width="4.6" stroke-linecap="round"/%3E%3Ccircle cx="9.9" cy="9.1" r="1.0" fill="none" stroke-width="2.4"/%3E%3C/g%3E%3Cpath d="M6.4 3.0500000000000003Q7.082000000000001 5.468 9.5 6.15Q7.082000000000001 6.832000000000001 6.4 9.25Q5.718 6.832000000000001 3.3000000000000003 6.15Q5.718 5.468 6.4 3.0500000000000003ZM13.9 3.8Q14.406 5.593999999999999 16.2 6.1Q14.406 6.606 13.9 8.399999999999999Q13.394 6.606 11.600000000000001 6.1Q13.394 5.593999999999999 13.9 3.8ZM5.5 10.9Q5.94 12.46 7.5 12.9Q5.94 13.34 5.5 14.9Q5.06 13.34 3.5 12.9Q5.06 12.46 5.5 10.9Z" fill="#000" stroke="none"/%3E%3Cpath d="M19.4 19.2 10.9 10.1" fill="none" stroke="#000" stroke-width="2.84" stroke-linecap="round"/%3E%3Ccircle cx="9.9" cy="9.1" r="1.0" fill="none" stroke="#000" stroke-width="0.85"/%3E%3C/svg%3E") 13 12, url("data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"%3E%3Cg fill="#000" fill-opacity="0.6" stroke="#000" stroke-opacity="0.6" stroke-linejoin="round"%3E%3Cpath d="M6.4 3.0500000000000003Q7.082000000000001 5.468 9.5 6.15Q7.082000000000001 6.832000000000001 6.4 9.25Q5.718 6.832000000000001 3.3000000000000003 6.15Q5.718 5.468 6.4 3.0500000000000003ZM13.9 3.8Q14.406 5.593999999999999 16.2 6.1Q14.406 6.606 13.9 8.399999999999999Q13.394 6.606 11.600000000000001 6.1Q13.394 5.593999999999999 13.9 3.8ZM5.5 10.9Q5.94 12.46 7.5 12.9Q5.94 13.34 5.5 14.9Q5.06 13.34 3.5 12.9Q5.06 12.46 5.5 10.9Z" stroke-width="2.2"/%3E%3Cpath d="M19.4 19.2 10.9 10.1" fill="none" stroke-width="4.6" stroke-linecap="round"/%3E%3Ccircle cx="9.9" cy="9.1" r="1.0" fill="none" stroke-width="2.4"/%3E%3C/g%3E%3Cpath d="M6.4 3.0500000000000003Q7.082000000000001 5.468 9.5 6.15Q7.082000000000001 6.832000000000001 6.4 9.25Q5.718 6.832000000000001 3.3000000000000003 6.15Q5.718 5.468 6.4 3.0500000000000003ZM13.9 3.8Q14.406 5.593999999999999 16.2 6.1Q14.406 6.606 13.9 8.399999999999999Q13.394 6.606 11.600000000000001 6.1Q13.394 5.593999999999999 13.9 3.8ZM5.5 10.9Q5.94 12.46 7.5 12.9Q5.94 13.34 5.5 14.9Q5.06 13.34 3.5 12.9Q5.06 12.46 5.5 10.9Z" fill="#fff" stroke="none"/%3E%3Cpath d="M19.4 19.2 10.9 10.1" fill="none" stroke="#fff" stroke-width="2.84" stroke-linecap="round"/%3E%3Ccircle cx="9.9" cy="9.1" r="1.0" fill="none" stroke="#fff" stroke-width="0.85"/%3E%3C/svg%3E") 13 12, crosshair; }
 .stage[data-tool="move"] { cursor: move; }
 .stage[data-tool="text"] { cursor: text; }
 .stage[data-tool="hand"], .stage.is-spacing { cursor: grab; }
-.stage.is-panning { cursor: grabbing; }
-.stage.is-spacing.is-marquee { cursor: move; }
+/* A hand lent over a brush is still a hand: with Space held the ring was the pointer, and it hid
+   itself, so a brush had no hand to show for the page being panned */
+.stage.is-spacing { cursor: grab !important; }
+.stage.is-spacing .brush-ring { display: none; }
+.stage.is-panning { cursor: grabbing !important; }
+.stage.is-panning .brush-ring { display: none; }
+/* Space over a marquee that is being drawn carries the shape, so it shows the move cursor */
+.stage.is-spacing.is-marquee { cursor: move !important; }
 .stage[data-tool="zoom"] { cursor: zoom-in; }
 /* The brush shows a crosshair, and hides the pointer only while its own ring is drawn over it
    (is-ring, put there by the ring itself). The pointer is never taken away in the hope that a
@@ -1247,6 +1257,13 @@ input[type="range"].color-panel__hue:hover::-moz-range-thumb, input[type="range"
 .levels__values { display: flex; justify-content: space-between; gap: 8px; }
 .levels__values input { width: 62px; height: 24px; text-align: center; font-variant-numeric: tabular-nums; }
 .levels__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.colour-adjust { display: grid; gap: 6px; }
+.colour-adjust__row { display: grid; grid-template-columns: 92px 1fr 62px; align-items: center; gap: 10px; margin-top: 8px; }
+.colour-adjust__name { color: var(--text); }
+.colour-adjust__row input[type="range"] { width: 100%; }
+.colour-adjust__value { height: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+html.touch .colour-adjust__row input[type="range"] { height: 32px; }
+html.touch .colour-adjust__value { height: 40px; }
 .levels__where { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 /* Image > Curves: the same movable live-preview window, with PhotoCraft's square graph. */
 .modal--curves { width: min(500px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }

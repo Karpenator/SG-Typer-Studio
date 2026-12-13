@@ -127,6 +127,9 @@
   const isLocal = (service) => Boolean(SERVICES[service] && SERVICES[service].local);
   const desktopAI = (window.TypeRDesktop && window.TypeRDesktop.localAI) || null;
   const isFlux = (model) => /^flux/.test(model);
+  // FLUX drawn by the app outside the browser: the two it downloads, and any model put in the
+  // models folder by hand (a file name, which the app draws with its own text encoder and VAE)
+  const isFluxLike = (model) => isFlux(model) || /\.gguf$/i.test(String(model || ""));
 
   // What a picture costs, in US dollars, as the services listed it on 2026-11-05. Google bills
   // tokens: its rates per million (in, text and thinking out, image out) give the cost of each
@@ -189,8 +192,14 @@
   // OpenRouter's catalogue is discovered from the Image API, not restricted to the shortcuts
   // above. The map holds the request capabilities advertised by each model.
   let openRouterModels = [];
+  // Models put in the folder on this computer by hand, read from the app when it lists them:
+  // the settings show them beside the two the app downloads, under their file's name
+  let localFound = [];
+  const foundLocal = (models) => {
+    localFound = (models || []).map((one) => one && one.name).filter((name) => typeof name === "string" && name);
+  };
   const modelsOf = (settings, service = settings.service) => {
-    const discovered = service === "openrouter" ? openRouterModels : [];
+    const discovered = service === "openrouter" ? openRouterModels : service === "local" ? localFound.map((name) => [name, name]) : [];
     const models = SERVICES[service].models.concat(discovered, ((settings.custom && settings.custom[service]) || []).map((slug) => [slug, slug]));
     const current = settings.models && settings.models[service];
     if ((service === "custom" || service === "openrouter") && current && !models.some(([id]) => id === current)) models.unshift([current, current]);
@@ -346,14 +355,14 @@
   };
   const ready = (settings) => settings.service === "adobe" ? adobeState.connected : settings.service === "custom" ? Boolean((settings.endpoints?.custom || "").trim() && modelOf(settings)) : isLocal(settings.service) || Boolean((settings.keys[settings.service] || "").trim());
   // A local model takes no prompt: it redraws the selection from what surrounds it
-  const takesPrompt = (settings) => !isLocal(settings.service) || isFlux(modelOf(settings));
+  const takesPrompt = (settings) => !isLocal(settings.service) || isFluxLike(modelOf(settings));
   // The size a model draws at, when it's a fixed square: the area sent is chosen for it
-  const fixedSize = (settings) => (isLocal(settings.service) && !isFlux(modelOf(settings)) ? LOCAL_SIZE : 0);
+  const fixedSize = (settings) => (isLocal(settings.service) && !isFluxLike(modelOf(settings)) ? LOCAL_SIZE : 0);
   // The local models draw in place, pixel for pixel: their picture needs no aligning
   const drawsInPlace = (settings) => isLocal(settings.service) || (settings.service === "adobe" && modelOf(settings) === "firefly-fill");
   // FLUX on this computer: its time grows faster than the area, so the area goes no bigger than
   // this (a 600 × 900 area took 166 s on an M4, 560 × 560 about 55 s)
-  const longestFor = (settings) => (isLocal(settings.service) && isFlux(modelOf(settings)) ? 768 : 0);
+  const longestFor = (settings) => (isLocal(settings.service) && isFluxLike(modelOf(settings)) ? 768 : 0);
 
   // The shapes the models draw: the area sent grows to the nearest one, so nothing is squeezed
   const RATIOS = ["1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9", "21:9"];
@@ -380,7 +389,7 @@
   const knowsSizes = (model) => /gemini-3|nano-banana-2|nano-banana-pro/.test(model) && !/lite/.test(model);
   const ratiosFor = (model) => {
     const supported = OPENROUTER_PARAMETERS[model] && OPENROUTER_PARAMETERS[model].ratios;
-    const values = supported || (model === "lama-manga" ? ["1:1"] : isFlux(model) ? RATIOS.concat(LONG_RATIOS) : /kontext/.test(model) ? RATIOS.filter((r) => r !== "4:5" && r !== "5:4") : knowsLongRatios(model) ? RATIOS.concat(LONG_RATIOS) : RATIOS);
+    const values = supported || (model === "lama-manga" ? ["1:1"] : isFluxLike(model) ? RATIOS.concat(LONG_RATIOS) : /kontext/.test(model) ? RATIOS.filter((r) => r !== "4:5" && r !== "5:4") : knowsLongRatios(model) ? RATIOS.concat(LONG_RATIOS) : RATIOS);
     return values.map((label) => {
       const [w, h] = label.split(":").map(Number);
       return { label, value: w / h };
@@ -712,7 +721,7 @@
     }
     if (isLocal(service)) {
       const model = modelOf(settings);
-      if (!isFlux(model)) return viaLocal({ canvas, mask, signal, onProgress });
+      if (!isFluxLike(model)) return viaLocal({ canvas, mask, signal, onProgress });
       const words = (prompt || "").trim();
       return viaFlux({ model, canvas, mask, prompt: words ? `${words}\n\n${KEEP_FRAMING}` : FLUX_PROMPT, signal, onProgress });
     }
@@ -867,22 +876,31 @@
       if (answer && answer.ok) return answer.value;
       const kind = answer && answer.kind;
       if (kind === "cancelled" || (signal && signal.aborted)) throw new DOMException("Aborted", "AbortError");
-      throw new GenerativeError(kind === "download" ? "download" : "local", (answer && answer.message) || "");
+      // An empty picture is not the model failing to run: it drew, and nothing came of it
+      throw new GenerativeError(kind === "download" ? "download" : kind === "blank" ? "blank" : "local", (answer && answer.message) || "");
     } finally {
       fluxJobs.delete(id);
       if (signal) signal.removeEventListener("abort", stop);
     }
   };
-  // What is still to download for the model in use, in bytes: 0 when it is here, or not a FLUX
+  // What is still to download for the model in use, in bytes: 0 when it is here, or not a FLUX.
+  // A model put in the folder by hand has its own weights already: only the text encoder and the
+  // VAE it shares with the others are counted
   const localDownload = async (settings) => {
     const model = modelOf(settings);
-    if (!desktopAI || !isLocal(settings.service) || !isFlux(model)) return 0;
+    if (!desktopAI || !isLocal(settings.service) || !isFluxLike(model)) return 0;
     const now = await desktopAI.status();
+    const found = now && (now.custom || []).find((one) => one.name === model);
+    if (found) return found.ready ? 0 : found.download || 0;
     return now && now.models[model] && !now.models[model].installed ? now.models[model].download : 0;
   };
-  const localStatus = () => (desktopAI ? desktopAI.status() : Promise.resolve(null));
+  const localStatus = () => (desktopAI ? desktopAI.status().then((now) => {
+    // What is in the folder now: the list of models follows it, without a restart
+    if (now) foundLocal(now.custom);
+    return now;
+  }) : Promise.resolve(null));
   const localInstall = async (model, onProgress, signal) => {
-    if (!desktopAI || !isFlux(model)) throw new GenerativeError("local", "This model is installed by its first browser generation.");
+    if (!desktopAI || !isFluxLike(model)) throw new GenerativeError("local", "This model is installed by its first browser generation.");
     if (!(await localDownload({ service: "local", models: { local: model }, custom: {} }))) return localStatus();
     return askApp((id) => desktopAI.install(id, model), signal, onProgress);
   };
@@ -1009,5 +1027,5 @@
     }
   };
 
-  window.TypeRGenerative = { SERVICES, DEFAULT_PROMPT, LOCAL_SIZE, LAMA_SIZE, load, save, modelOf, modelsOf, slugOf, ready, isLocal, isFlux, takesPrompt, fixedSize, drawsInPlace, longestFor, localReady, localDownload, localStatus, localInstall, localRemove, localFolder, localShowFolder, localPickFolder, localSetFolder, localFreeSpace, localElsewhere, localMigrate, ratiosFor, generate, discoverOpenRouter, endpointOf, GenerativeError, qualitiesOf, qualityOf, priceOf, costOf, refreshPrices, spent, resetSpent, adobeStatus, adobeConnect, adobeDisconnect, adobeCredits };
+  window.TypeRGenerative = { SERVICES, DEFAULT_PROMPT, LOCAL_SIZE, LAMA_SIZE, load, save, modelOf, modelsOf, slugOf, ready, isLocal, isFlux, isFluxLike, takesPrompt, fixedSize, drawsInPlace, longestFor, localReady, localDownload, localStatus, localInstall, localRemove, localFolder, localShowFolder, localPickFolder, localSetFolder, localFreeSpace, localElsewhere, localMigrate, ratiosFor, generate, discoverOpenRouter, endpointOf, GenerativeError, qualitiesOf, qualityOf, priceOf, costOf, refreshPrices, spent, resetSpent, adobeStatus, adobeConnect, adobeDisconnect, adobeCredits };
 })();

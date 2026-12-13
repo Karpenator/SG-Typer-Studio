@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "세트나 액션이 없습니다",
     "Include Layer Effects": "레이어 효과 포함",
     "Include Layer Blending Options": "레이어 혼합 옵션 포함",
+    "Brightness/Contrast…": "밝기/대비…",
+    "Hue/Saturation…": "색조/채도…",
+    "Brightness/Contrast": "밝기/대비",
+    "Hue/Saturation": "색조/채도",
+    "Brightness": "밝기",
+    "Contrast": "대비",
   },
 });

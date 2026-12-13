@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "Henüz set veya eylem yok",
     "Include Layer Effects": "Katman efektlerini dahil et",
     "Include Layer Blending Options": "Katman karıştırma seçeneklerini dahil et",
+    "Brightness/Contrast…": "Parlaklık/Kontrast…",
+    "Hue/Saturation…": "Renk Tonu/Doygunluk…",
+    "Brightness/Contrast": "Parlaklık/Kontrast",
+    "Hue/Saturation": "Renk Tonu/Doygunluk",
+    "Brightness": "Parlaklık",
+    "Contrast": "Kontrast",
   },
 });

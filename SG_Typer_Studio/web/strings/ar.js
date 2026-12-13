@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "لا توجد مجموعات أو عمليات",
     "Include Layer Effects": "تضمين تأثيرات الطبقة",
     "Include Layer Blending Options": "تضمين خيارات مزج الطبقة",
+    "Brightness/Contrast…": "السطوع/التباين…",
+    "Hue/Saturation…": "تدرج اللون/التشبع…",
+    "Brightness/Contrast": "السطوع/التباين",
+    "Hue/Saturation": "تدرج اللون/التشبع",
+    "Brightness": "السطوع",
+    "Contrast": "التباين",
   },
 });

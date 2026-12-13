@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "Belum ada set atau tindakan",
     "Include Layer Effects": "Sertakan efek lapisan",
     "Include Layer Blending Options": "Sertakan opsi pencampuran lapisan",
+    "Brightness/Contrast…": "Kecerahan/Kontras…",
+    "Hue/Saturation…": "Rona/Saturasi…",
+    "Brightness/Contrast": "Kecerahan/Kontras",
+    "Hue/Saturation": "Rona/Saturasi",
+    "Brightness": "Kecerahan",
+    "Contrast": "Kontras",
   },
 });

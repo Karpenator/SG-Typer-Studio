@@ -1017,5 +1017,11 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "No sets or actions yet": "Nenhum conjunto ou ação",
     "Include Layer Effects": "Incluir efeitos de camada",
     "Include Layer Blending Options": "Incluir opções de mesclagem de camada",
+    "Brightness/Contrast…": "Brilho/Contraste…",
+    "Hue/Saturation…": "Matiz/Saturação…",
+    "Brightness/Contrast": "Brilho/Contraste",
+    "Hue/Saturation": "Matiz/Saturação",
+    "Brightness": "Brilho",
+    "Contrast": "Contraste",
   },
 });

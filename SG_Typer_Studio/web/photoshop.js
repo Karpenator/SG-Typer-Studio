@@ -6458,8 +6458,50 @@
     return box;
   };
 
-  // Levels / Curves on the selected part of the layer's picture, from the pixels it had at the start
-  const levelsPaint = (session, tables) => {
+  // What a Brightness/Contrast or Hue/Saturation change does to one colour: each takes the
+  // colour the way the one before it left it, so the two apply in one pass over the pixels.
+  // Brightness puts the same number on the three channels; contrast pulls them apart from the
+  // grey 128 (0.5 of it: half the contrast, 1: as it was, 1.5: half again as far). Hue turns
+  // them around the grey axis, saturation brings them towards it (0: grey, 1: as it was).
+  const colourShift = ({ brightness = 0, contrast = 1, hue = 0, saturation = 1 } = {}) => (r, g, b) => {
+    if (brightness) {
+      r += brightness;
+      g += brightness;
+      b += brightness;
+    }
+    if (contrast !== 1) {
+      r = (r - 128) * contrast + 128;
+      g = (g - 128) * contrast + 128;
+      b = (b - 128) * contrast + 128;
+    }
+    if (saturation !== 1) {
+      const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      r = grey + (r - grey) * saturation;
+      g = grey + (g - grey) * saturation;
+      b = grey + (b - grey) * saturation;
+    }
+    if (hue) {
+      // A rotation around the line where the three channels are equal: the matrix Photoshop's
+      // own Hue/Saturation works out, so a red stays red and a grey stays grey
+      const turn = (hue * Math.PI) / 180;
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      const a = (2 * cos + 1) / 3;
+      const bb = (1 - cos) / 3;
+      const c = Math.sqrt(1 / 3) * sin;
+      const nr = a * r + bb * g + bb * b + c * (b - g);
+      const ng = bb * r + a * g + bb * b + c * (r - b);
+      const nb = bb * r + bb * g + a * b + c * (g - r);
+      r = nr;
+      g = ng;
+      b = nb;
+    }
+    return [r, g, b];
+  };
+  // Levels / Curves / Colour adjustments on the selected part of the layer's picture, from the
+  // pixels it had at the start. `tables` are the three channels' lookups; `shift` takes each
+  // colour after them, for the adjustments a table cannot do (a hue is no per-channel curve)
+  const levelsPaint = (session, tables, shift) => {
     const { source, output, box, inside, ctx } = session;
     const src = source.data;
     const out = output.data;
@@ -6479,6 +6521,12 @@
           out[i] = src[i];
           out[i + 1] = src[i + 1];
           out[i + 2] = src[i + 2];
+        }
+        if (shift) {
+          const [r, g, b] = shift(out[i], out[i + 1], out[i + 2]);
+          out[i] = r;
+          out[i + 1] = g;
+          out[i + 2] = b;
         }
       }
     }
@@ -10016,11 +10064,11 @@
       return { histograms: { rgb, r, g, b }, selection: Boolean(selection), name: layer.name };
     },
     // `tables` is three lists of 256 values, red, green and blue; none shows the layer as it was
-    levelsPreview(tables) {
+    levelsPreview(tables, shift) {
       const doc = app.doc;
       const session = doc && doc.levels;
       if (!session) return;
-      levelsPaint(session, tables);
+      levelsPaint(session, tables, shift);
       const layer = doc.state.layers.find((item) => item.id === session.id);
       if (!session.shown) {
         session.shown = true;
@@ -10030,7 +10078,7 @@
       const { box, visual } = session;
       emit("render", pageRect(doc, visual.x + box.left, visual.y + box.top, visual.x + box.right, visual.y + box.bottom));
     },
-    levelsEnd(tables, label = "Levels") {
+    levelsEnd(tables, label = "Levels", shift) {
       const doc = app.doc;
       const session = doc && doc.levels;
       if (!session) return;
@@ -10038,11 +10086,11 @@
       if (session.shown) doc.preview = null;
       levelsForget(session);
       const layer = doc.state.layers.find((item) => item.id === session.id);
-      if (!tables || !layer) {
+      if ((!tables && !shift) || !layer) {
         emit("render");
         return;
       }
-      levelsPaint(session, tables);
+      levelsPaint(session, tables, shift);
       commitState(doc, label, { layers: replaceLayer(doc, layer, withPixels(layer, session.canvas, session.visual.x, session.visual.y, pageMask(layer, doc))) });
       firePanelEvent(EVENT_HISTORY);
     },
@@ -11370,6 +11418,8 @@
   window.TypeRPhotoshop = {
     app,
     ops,
+    // The colour adjustment a Levels preview also takes: app.js works out what the sliders say
+    colourShift,
     FX_ORDER,
     FX_DEFAULTS,
     fxDefault,
