@@ -205,3 +205,26 @@ test("a folder found in an earlier profile is said to be found, not chosen here"
     assert.equal(again.folderSet, true);
   });
 });
+
+// An Ideogram file put in the folder by hand: the encoder it was made for, and its own steps
+test("an Ideogram model is drawn with the encoder it was made for", async (t) => {
+  const profile = fixture();
+  const app = load(profile);
+  t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
+  const folder = modelFile(profile.root, "ideogram_4.6-Q8_0.gguf");
+  await app.setFolder(folder);
+  const spec = app.test.modelSpec("ideogram_4.6-Q8_0.gguf");
+  assert.equal(spec.llm, "qwen3vl8b", "Qwen3-VL-8B, not the shared 4B");
+  assert.equal(spec.vae, "vae", "the shared FLUX.2 VAE is the one it wants");
+  assert.equal(spec.steps, 12, "made for 12 steps");
+  // Ideogram 4 without the .6 keeps the engine's own default, and a name that says otherwise wins
+  fs.writeFileSync(path.join(folder, "models", "ideogram4-Q8_0.gguf"), "weights");
+  assert.equal(app.test.modelSpec("ideogram4-Q8_0.gguf").steps, 20);
+  assert.equal(app.test.modelSpec("ideogram4-Q8_0.gguf").llm, "qwen3vl8b");
+  fs.writeFileSync(path.join(folder, "models", "ideogram_4.6-20steps.gguf"), "weights");
+  assert.equal(app.test.modelSpec("ideogram_4.6-20steps.gguf").steps, 20, "steps in the name win");
+  // What the settings say is still to download counts the bigger encoder
+  const listed = app.status().custom.find((one) => one.name === "ideogram_4.6-Q8_0.gguf");
+  assert.equal(listed.ready, false, "the engine and the shared files are still to come");
+  assert.ok(listed.download >= 5027785568, "the encoder Ideogram needs is about 5 GB");
+});

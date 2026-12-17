@@ -17,10 +17,10 @@ const { spawn, execFile, execFileSync } = require("child_process");
 const { Readable } = require("stream");
 const { app } = require("electron");
 
-const RELEASE = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1056-9234ad8/";
+const RELEASE = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1254-25168e5/";
 const ENGINES = {
   // Vulkan: NVIDIA, AMD and Intel graphics cards alike, the processor otherwise
-  win32: { url: `${RELEASE}sd-master-9234ad8-bin-win-vulkan-x64.zip`, sha256: "8474cadaaa16d3ab30503ac0e7c93a77b62aa531e47fc1c190de58e2099c7a48", size: 29940527, server: "sd-server.exe" },
+  win32: { url: `${RELEASE}sd-master-25168e5-bin-win-vulkan-x64.zip`, sha256: "e0f46b175265d4bff5ae3696c7d333db9b9d438ef7ae50f41f0e3b3f65393e0f", size: 32695812, server: "sd-server.exe" },
 };
 const HF = "https://huggingface.co/";
 const FILES = {
@@ -29,6 +29,8 @@ const FILES = {
   qwen3: { name: "Qwen3-4B-Q4_K_M.gguf", url: `${HF}unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf`, sha256: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a", size: 2497281312 },
   klein3: { name: "flux3-image-klein-Q4_K.gguf", url: `${HF}leejet/flux-3-image-klein-GGUF/resolve/1c2ad2f9b9247ccca6506a23bdb033fdb0873321/flux3-image-klein-Q4_K.gguf`, sha256: "19ddbfbed61da4bb16ebf169aaf48e9e5db43aba557be1ee537e9f00f586092e", size: 3514023104 },
   qwen3vl: { name: "Qwen3VL-4B-Instruct-Q4_K_M.gguf", url: `${HF}Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/Qwen3VL-4B-Instruct-Q4_K_M.gguf`, sha256: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a", size: 2497281664 },
+  // Ideogram is made for this bigger encoder rather than the 4B one the other models share
+  qwen3vl8b: { name: "Qwen3-VL-8B-Instruct-Q4_K_M.gguf", url: `${HF}unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-Q4_K_M.gguf`, sha256: "108e7ff92b78eefd3db4741885104acba514255c11b617d3c7b197a5f46efe89", size: 5027785568 },
 };
 // Each model: its diffusion model, its text encoder, the VAE they share, and its steps (FLUX 3
 // Klein is made for 16; 8 erase as well, in half the time)
@@ -524,8 +526,13 @@ const modelSpec = (model) => {
   }
   // FLUX 2 Klein is made for 4 steps, FLUX 3 Klein for 8: a file named after neither gets 8,
   // enough for most, and its name can say otherwise: "my-model-20steps.gguf"
-  const steps = /klein[-_. ]?2|flux[-_. ]?2/i.test(name) ? 4 : Number((name.match(/(\d+)[-_. ]?steps?/i) || [])[1]) || 8;
-  return { id: name, diffusion: null, llm: "qwen3vl", vae: "vae", steps, custom: file };
+  // Ideogram is drawn with the bigger Qwen3-VL-8B encoder, not the 4B one the rest share, and
+  // made for 12 steps in 4.6 (20 in Ideogram 4, the engine's own default)
+  const ideogram = /ideogram/i.test(name);
+  const steps = /klein[-_. ]?2|flux[-_. ]?2/i.test(name)
+    ? 4
+    : Number((name.match(/(\d+)[-_. ]?steps?/i) || [])[1]) || (ideogram ? (/4[._-]?6/i.test(name) ? 12 : 20) : 8);
+  return { id: name, diffusion: null, llm: ideogram ? "qwen3vl8b" : "qwen3vl", vae: "vae", steps, custom: file };
 };
 const startServer = async (model) => {
   if (server && server.model === model && server.proc.exitCode === null) return server.ready;
