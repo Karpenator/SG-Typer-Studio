@@ -172,7 +172,7 @@ test("the catalog's models are the app's, and a file put in the folder by hand i
   await app.setFolder(folder);
   // The list is the app's to fill: the models the window downloads, by the names it knows
   const listed = app.status().models;
-  assert.deepEqual(Object.keys(listed).sort(), ["anima-preview", "anima-turbo-1.0", "flux2-klein-4b", "flux2-klein-9b", "flux2-klein-base-4b", "flux3-klein", "flux3-klein-base", "ideogram-4.6", "qwen-image", "qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511", "z-image-base", "z-image-turbo"], "the catalog's engine models");
+  assert.deepEqual(Object.keys(listed).sort(), ["anima-preview", "anima-turbo-1.0", "fibo2-edit-turbo", "flux2-klein-4b", "flux2-klein-9b", "flux2-klein-base-4b", "flux3-klein", "flux3-klein-base", "ideogram-4.6", "p-h3-image", "qwen-image", "qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511", "z-image-base", "z-image-turbo"], "the catalog's engine models");
   assert.equal(app.status().custom, undefined, "the folder is not where models come from");
   assert.equal(app.test.modelSpec("flux2-klein-4b").steps, 4, "FLUX 2 Klein is made for 4 steps");
   assert.equal(app.test.modelSpec("flux3-klein").llm, "qwen3vl", "FLUX 3 Klein draws with the 4B encoder");
@@ -404,5 +404,40 @@ test("live editing variants inherit vision, reference mode and their own model a
       assert.equal(app.test.sampleParams(spec).flow_shift, 3);
       assert.equal(Boolean(spec.modelArgs), row.family.endsWith("2511"));
     }
+  }
+});
+
+test("Fibo Edit Turbo and P-H3 use their documented components and reference settings", (t) => {
+  const profile = fixture();
+  t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
+  const app = load(profile);
+  const image = Buffer.from("source");
+  const mask = Buffer.from("mask");
+  const fibo = app.test.modelSpec("fibo2-edit-turbo");
+  assert.equal(fibo.diffusion, "fiboedit");
+  assert.equal(fibo.llm, "qwen3vl");
+  assert.equal(fibo.vision, "qwen3vlvision");
+  assert.equal(fibo.vae, "vae");
+  const fiboArgs = Array.from(app.test.serverArgs(fibo, 9000));
+  assert.ok(fiboArgs.includes("--llm_vision"));
+  assert.equal(app.test.sampleParams(fibo).sample_steps, 4);
+  assert.equal(app.test.sampleParams(fibo).guidance.txt_cfg, 1);
+  const p = app.test.modelSpec("p-h3-image");
+  assert.equal(p.diffusion, "ph3diffusion");
+  assert.equal(p.llm, "ph3encoder");
+  assert.equal(p.vae, "ph3vae");
+  assert.equal(p.vision, undefined, "the P-H3 encoder includes the connector and vision tower");
+  assert.equal(p.alignment, 32);
+  assert.equal(p.steps, 8);
+  assert.deepEqual(Array.from(app.test.sampleParams(p).custom_sigmas), [1, 0.984753, 0.967905, 0.951688, 0.925372, 0.881923, 0.810083, 0.528718, 0]);
+  assert.ok(Array.from(app.test.serverArgs(p, 9000)).includes("--rng"));
+  assert.ok(app.status().models["p-h3-image"].download >= 21213068840 + 5120870504 + 5559036680);
+  for (const spec of [p, fibo]) {
+    const body = app.test.imageRequest(spec, { image, mask, prompt: "edit", width: 993, height: 997 });
+    assert.equal(body.ref_images[0], image.toString("base64"));
+    assert.equal(body.init_image, undefined);
+    assert.equal(body.mask_image, undefined);
+    assert.equal(body.width % (spec.alignment || 16), 0);
+    assert.equal(body.height % (spec.alignment || 16), 0);
   }
 });

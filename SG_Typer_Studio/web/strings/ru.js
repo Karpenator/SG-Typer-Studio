@@ -1,6 +1,7 @@
 // SG Typer Studio interface in this language, by its English wording.
 window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
   ru: {
+    "Fibo 2.0 Edit Turbo and P-H3-Image are large and require substantial memory; INT8 performance depends on the graphics card.": "Fibo 2.0 Edit Turbo и P-H3-Image — большие модели, которым нужно много памяти; скорость INT8 зависит от видеокарты.",
     "Search models or authors…": "Поиск модели или автора…",
     "Sort models by": "Сортировка моделей",
     "Model name": "Название модели",

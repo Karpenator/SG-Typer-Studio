@@ -105,7 +105,7 @@
     local: {
       name: "On this device",
       local: true,
-      models: [["lama-manga", "LaMa Manga"]].concat(window.TypeRDesktop && window.TypeRDesktop.localAI ? [["flux2-klein-4b", "FLUX.2 Klein 4B"], ["flux3-klein", "FLUX 3 Klein"], ["ideogram-4.6", "Ideogram 4.6"], ["z-image-turbo", "Z-Image Turbo"], ["qwen-image", "Qwen Image"], ["z-image-base", "Z-Image Base"], ["anima-preview", "Anima Preview"], ["flux2-klein-base-4b", "FLUX.2 Klein Base 4B"], ["flux3-klein-base", "FLUX.3 Klein Base"], ["anima-turbo-1.0", "Anima Turbo 1.0"], ["qwen-image-edit", "Qwen Image Edit"], ["qwen-image-edit-2509", "Qwen Image Edit 2509"], ["qwen-image-edit-2511", "Qwen Image Edit 2511"], ["flux2-klein-9b", "FLUX.2 Klein 9B"]] : []),
+      models: [["lama-manga", "LaMa Manga"]].concat(window.TypeRDesktop && window.TypeRDesktop.localAI ? [["flux2-klein-4b", "FLUX.2 Klein 4B"], ["flux3-klein", "FLUX 3 Klein"], ["ideogram-4.6", "Ideogram 4.6"], ["z-image-turbo", "Z-Image Turbo"], ["qwen-image", "Qwen Image"], ["z-image-base", "Z-Image Base"], ["anima-preview", "Anima Preview"], ["flux2-klein-base-4b", "FLUX.2 Klein Base 4B"], ["flux3-klein-base", "FLUX.3 Klein Base"], ["anima-turbo-1.0", "Anima Turbo 1.0"], ["qwen-image-edit", "Qwen Image Edit"], ["qwen-image-edit-2509", "Qwen Image Edit 2509"], ["qwen-image-edit-2511", "Qwen Image Edit 2511"], ["flux2-klein-9b", "FLUX.2 Klein 9B"], ["fibo2-edit-turbo", "Fibo 2.0 Edit Turbo"], ["p-h3-image", "P-H3-Image"]] : []),
     },
   };
   // What the local models draw: a square of this many pixels, nothing else
@@ -369,7 +369,7 @@
   const drawsInPlace = (settings) => isLocal(settings.service) || (settings.service === "adobe" && modelOf(settings) === "firefly-fill");
   // FLUX on this computer: its time grows faster than the area, so the area goes no bigger than
   // this (a 600 × 900 area took 166 s on an M4, 560 × 560 about 55 s)
-  const longestFor = (settings) => (isLocal(settings.service) && isFluxLike(modelOf(settings)) ? 768 : 0);
+  const longestFor = (settings) => (isLocal(settings.service) && isFluxLike(modelOf(settings)) ? (["fibo2-edit-turbo", "p-h3-image"].includes(modelOf(settings)) ? 1024 : 768) : 0);
 
   // The shapes the models draw: the area sent grows to the nearest one, so nothing is squeezed
   const RATIOS = ["1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9", "21:9"];
@@ -959,8 +959,9 @@
   const viaFlux = async ({ model, canvas, mask, prompt, signal, onProgress }) => {
     if (!desktopAI) throw new GenerativeError("local", "FLUX runs only in the desktop app.");
     // At the model's sizes, in steps of 16 pixels; the mask white where it draws
-    const width = Math.max(64, Math.round(canvas.width / 16) * 16);
-    const height = Math.max(64, Math.round(canvas.height / 16) * 16);
+    const alignment = model === "p-h3-image" ? 32 : 16;
+    const width = Math.max(64, Math.round(canvas.width / alignment) * alignment);
+    const height = Math.max(64, Math.round(canvas.height / alignment) * alignment);
     const picture = document.createElement("canvas");
     picture.width = width;
     picture.height = height;

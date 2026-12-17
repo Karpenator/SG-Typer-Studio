@@ -4522,6 +4522,7 @@
       const stop = new AbortController();
       const body = document.createElement("div");
       body.append(hint(T("Downloaded from Hugging Face with one press, checked, and kept in the models' folder. A file put in the folder by hand is not used.")));
+      body.append(hint(T("Fibo 2.0 Edit Turbo and P-H3-Image are large and require substantial memory; INT8 performance depends on the graphics card.")));
       const engineModel = Gen.SERVICES.local.models.find(([id]) => id !== "lama-manga");
       const now = await Gen.localStatus().catch(() => null);
       if (now && !now.available && engineModel) body.append(hint(cantRunText(now, engineModel[1])));
@@ -4572,7 +4573,7 @@
         if (mine !== turn || closed) return;
         list.textContent = "";
         const live = [...(fresh && fresh.live || []), ...catalog].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
-        const authors = { "lama-manga": "mayocream", "flux2-klein-4b": "unsloth", "flux3-klein": "leejet", "ideogram-4.6": "leejet", "z-image-turbo": "leejet", "z-image-base": "unsloth", "qwen-image": "QuantStack", "anima-preview": "Bedovyy", "anima-turbo-1.0": "Abiray", "flux2-klein-base-4b": "leejet", "flux3-klein-base": "leejet", "qwen-image-edit": "QuantStack", "qwen-image-edit-2509": "QuantStack", "qwen-image-edit-2511": "unsloth", "flux2-klein-9b": "leejet" };
+        const authors = { "lama-manga": "mayocream", "flux2-klein-4b": "unsloth", "flux3-klein": "leejet", "ideogram-4.6": "leejet", "z-image-turbo": "leejet", "z-image-base": "unsloth", "qwen-image": "QuantStack", "anima-preview": "Bedovyy", "anima-turbo-1.0": "Abiray", "flux2-klein-base-4b": "leejet", "flux3-klein-base": "leejet", "qwen-image-edit": "QuantStack", "qwen-image-edit-2509": "QuantStack", "qwen-image-edit-2511": "unsloth", "flux2-klein-9b": "leejet", "fibo2-edit-turbo": "Comfy-Org", "p-h3-image": "PrunaAI" };
         const rows = Gen.SERVICES.local.models.map(([id, name]) => ({ id, name, author: authors[id] || "", size: id === "lama-manga" ? Gen.LAMA_SIZE : fresh?.models?.[id]?.weights || 0 })).concat(live.map((entry) => ({ ...entry, author: (entry.repo || entry.id.slice(3)).split("/")[0], modelName: entry.file || entry.name })));
         const filtered = Gen.catalogView(rows, search.value, sort.value);
         for (const entry of filtered) {

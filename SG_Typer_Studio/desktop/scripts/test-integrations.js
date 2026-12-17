@@ -528,12 +528,14 @@ test("the models the app downloads are the only models, and one draws at the siz
   const settings = { service: "local", models: { local: "flux2-klein-4b" }, custom: {}, keys: {} };
   // The list is the catalog's: LaMa in the browser, the three the engine runs
   await Gen.localStatus();
-  assert.deepEqual(Object.assign([], Gen.modelsOf(settings, "local").map(([id]) => id)), ["lama-manga", "flux2-klein-4b", "flux3-klein", "ideogram-4.6", "z-image-turbo", "qwen-image", "z-image-base", "anima-preview", "flux2-klein-base-4b", "flux3-klein-base", "anima-turbo-1.0", "qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511", "flux2-klein-9b"]);
+  assert.deepEqual(Object.assign([], Gen.modelsOf(settings, "local").map(([id]) => id)), ["lama-manga", "flux2-klein-4b", "flux3-klein", "ideogram-4.6", "z-image-turbo", "qwen-image", "z-image-base", "anima-preview", "flux2-klein-base-4b", "flux3-klein-base", "anima-turbo-1.0", "qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511", "flux2-klein-9b", "fibo2-edit-turbo", "p-h3-image"]);
   assert.equal(Gen.modelOf(settings), "flux2-klein-4b");
   // It takes a prompt, at FLUX's sizes, and is drawn by the app, not by LaMa in the browser
   assert.equal(Gen.takesPrompt(settings), true);
   assert.equal(Gen.fixedSize(settings), 0);
   assert.equal(Gen.longestFor(settings), 768);
+  assert.equal(Gen.longestFor({ ...settings, models: { local: "p-h3-image" } }), 1024);
+  assert.equal(Gen.longestFor({ ...settings, models: { local: "fibo2-edit-turbo" } }), 1024);
   assert.equal(Gen.isFluxLike("flux2-klein-4b"), true);
   assert.equal(Gen.isFluxLike("ideogram-4.6"), true, "Ideogram is drawn by the engine too");
   assert.equal(Gen.isFluxLike("z-image-turbo"), true, "Z-Image is drawn by the engine too");

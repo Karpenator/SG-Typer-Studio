@@ -55,6 +55,11 @@ const FILES = {
   qwen25vision: { name: "Qwen2.5-VL-7B-Instruct.mmproj-Q8_0.gguf", url: `${HF}mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/cfa2baa09946b211c107e6e104948987a64dd2c1/Qwen2.5-VL-7B-Instruct.mmproj-Q8_0.gguf`, sha256: "2185ca0adf339f96845318c7b666f5d242f86bbace5657a89cb834785d0cea57", size: 853119712 },
   klein29b: { name: "flux-2-klein-9b-Q4_0.gguf", url: `${HF}leejet/FLUX.2-klein-9B-GGUF/resolve/cc588497a95ffc2937ebbd6b9b3916a11ada6e5b/flux-2-klein-9b-Q4_0.gguf`, sha256: "a7e77afa96871d16679ff7b949bd25f20c8179f219c4b662cac91e81ed99b944", size: 5616208032 },
   qwen38b: { name: "Qwen3-8B-Q4_K_M.gguf", url: `${HF}unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q4_K_M.gguf`, sha256: "120307ba529eb2439d6c430d94104dabd578497bc7bfe7e322b5d9933b449bd4", size: 5027784512 },
+  fiboedit: { name: "fibo2_edit_turbo_int8_convrot.safetensors", url: `${HF}Comfy-Org/Fibo-2.0/resolve/4742d4bec410034142c8e65559e5f00c6f29eccb/diffusion_models/fibo2_edit_turbo_int8_convrot.safetensors`, sha256: "1f6fa7c499191f405467123f655f11762661eaa5bd479d1da8f161398ef72c3b", size: 8408562474 },
+  qwen3vlvision: { name: "mmproj-Qwen3VL-4B-Instruct-F16.gguf", url: `${HF}Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/mmproj-Qwen3VL-4B-Instruct-F16.gguf`, sha256: "256f3a43bd4205ffef48d6b92715e1e70b5b0e9aef06522584967513a9985331", size: 836180256 },
+  ph3diffusion: { name: "p-h3-image_int8_convrot.safetensors", url: `${HF}PrunaAI/P-Image-OSS-Comfy/resolve/177745a635feb2f0adf3db3693297cb63fea3dda/diffusion_models/p-h3-image_int8_convrot.safetensors`, sha256: "b156fd4fe9d169e58cb2b07f9594ec740ff8f0e052d62b009e6dd034de5865e7", size: 21213068840 },
+  ph3encoder: { name: "p-h3-image_text_encoder_int8_convrot.safetensors", url: `${HF}PrunaAI/P-Image-OSS-Comfy/resolve/177745a635feb2f0adf3db3693297cb63fea3dda/text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors`, sha256: "fb42c9ff0597e61729475d0b48b69b591ffe06d0b442a79dde22b14fadbe1c0f", size: 5120870504 },
+  ph3vae: { name: "p-h3-image_vae_bf16.safetensors", url: `${HF}PrunaAI/P-Image-OSS-Comfy/resolve/177745a635feb2f0adf3db3693297cb63fea3dda/vae/p-h3-image_vae_bf16.safetensors`, sha256: "a1f2a7a98d0f2d1e761656fc5701dd43d7cf46d1bbdaa5d866a3e961e97487d7", size: 5559036680 },
 };
 // Each model: its diffusion model, its text encoder, the VAE it decodes with, and its steps
 // (FLUX 3 Klein is made for 16; 8 erase as well, in half the time). A model may also say the
@@ -74,6 +79,8 @@ const MODELS = {
   "qwen-image-edit-2509": { diffusion: "qwenedit2509", llm: "qwen25vl", vision: "qwen25vision", vae: "qwenimagevae", steps: 20, cfg: 2.5, flowShift: 3, referenceEdit: true },
   "qwen-image-edit-2511": { diffusion: "qwenedit2511", llm: "qwen25vl", vision: "qwen25vision", vae: "qwenimagevae", steps: 20, cfg: 2.5, flowShift: 3, modelArgs: "qwen_image_zero_cond_t=true", referenceEdit: true },
   "flux2-klein-9b": { diffusion: "klein29b", llm: "qwen38b", vae: "vae", steps: 4, cfg: 1, scheduler: "flux2", referenceEdit: true },
+  "fibo2-edit-turbo": { diffusion: "fiboedit", llm: "qwen3vl", vision: "qwen3vlvision", vae: "vae", steps: 4, cfg: 1, referenceEdit: true },
+  "p-h3-image": { diffusion: "ph3diffusion", llm: "ph3encoder", vae: "ph3vae", steps: 8, cfg: 1, referenceEdit: true, alignment: 32, rng: "cpu", sigmas: [1, 0.984753, 0.967905, 0.951688, 0.925372, 0.881923, 0.810083, 0.528718, 0] },
 };
 // Models the catalog found on HuggingFace: the family's encoder, VAE and steps with this
 // repository's own file, adopted into FILES and MODELS like any other. live.json sits beside
@@ -634,6 +641,7 @@ const serverArgs = (one, port) => {
   const args = ["--diffusion-model", filePath(one.diffusion), "--llm", filePath(one.llm), "--vae", filePath(one.vae), "--listen-ip", "127.0.0.1", "--listen-port", String(port)];
   if (one.vision) args.push("--llm_vision", filePath(one.vision));
   if (one.modelArgs) args.push("--model-args", one.modelArgs);
+  if (one.rng) args.push("--rng", one.rng);
   return args;
 };
 const startServer = async (model) => {
@@ -681,15 +689,15 @@ const startServer = async (model) => {
 // One fill at a time: the model takes the whole graphics card
 let drawing = Promise.resolve();
 // The native server accepts an optional scheduler within sample_params.
-const sampleParams = (spec) => ({ sample_method: "euler", sample_steps: spec.steps, ...(spec.scheduler ? { scheduler: spec.scheduler } : {}), ...(spec.flowShift ? { flow_shift: spec.flowShift } : {}), guidance: { txt_cfg: spec.cfg || 1, img_cfg: 1 } });
+const sampleParams = (spec) => ({ sample_method: "euler", sample_steps: spec.steps, ...(spec.scheduler ? { scheduler: spec.scheduler } : {}), ...(spec.flowShift ? { flow_shift: spec.flowShift } : {}), ...(spec.sigmas ? { custom_sigmas: spec.sigmas } : {}), guidance: { txt_cfg: spec.cfg || 1, img_cfg: 1 } });
 // Reference edit starts from noise with an image reference. The editor clips the result to the
 // selection when placing it; the other models keep their existing img2img and mask request.
 const imageRequest = (spec, { image, mask, prompt, width, height }) => {
   const source = Buffer.from(image).toString("base64");
   return {
     prompt: String(prompt || "").slice(0, 4000),
-    width: Math.max(64, Math.round(width / 16) * 16),
-    height: Math.max(64, Math.round(height / 16) * 16),
+    width: Math.max(64, Math.round(width / (spec.alignment || 16)) * (spec.alignment || 16)),
+    height: Math.max(64, Math.round(height / (spec.alignment || 16)) * (spec.alignment || 16)),
     strength: 1,
     seed: -1,
     ...(spec.referenceEdit ? {} : { init_image: source, mask_image: Buffer.from(mask).toString("base64") }),
