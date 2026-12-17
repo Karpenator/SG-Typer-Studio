@@ -10,7 +10,7 @@ const vm = require("node:vm");
 const zlib = require("node:zlib");
 
 // local-ai.js kept whole, with the window it expects: the app's paths, and nothing that runs
-const load = (profile) => {
+const load = (profile, request = fetch) => {
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "local-ai.js"), "utf8");
   const app = {
     on() {},
@@ -34,7 +34,8 @@ const load = (profile) => {
     clearTimeout,
     setInterval,
     clearInterval,
-    fetch,
+    fetch: request,
+    AbortSignal,
     URL,
     AbortController,
     DOMException,
@@ -161,7 +162,7 @@ test("a picture of one colour is no fill, and any other picture is", (t) => {
   assert.equal(helpers.blankPicture(png(300, 200, [250, 250, 250])), true);
 });
 
-test("models put in the folder by hand are found, drawn with the app's encoder and VAE", async (t) => {
+test("the catalog's models are the app's, and a file put in the folder by hand is not one", async (t) => {
   const profile = fixture();
   const app = load(profile);
   t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
@@ -169,25 +170,33 @@ test("models put in the folder by hand are found, drawn with the app's encoder a
   fs.writeFileSync(path.join(folder, "models", "flux-2-klein-4b-Q5_K_M.gguf"), "weights");
   fs.writeFileSync(path.join(folder, "models", "notes.txt"), "not a model");
   await app.setFolder(folder);
-  // The app's own file is not offered again as one put there by hand
-  assert.deepEqual(app.test.foundModels().map((one) => one.name), ["my-model-20steps.gguf"], "only files the app did not download");
-  const spec = app.test.modelSpec("my-model-20steps.gguf");
-  assert.equal(spec.steps, 20, "the steps in the name are used");
-  assert.equal(spec.llm, "qwen3vl");
-  assert.equal(spec.vae, "vae");
-  assert.equal(spec.custom, path.join(folder, "models", "my-model-20steps.gguf"), "the file itself draws");
-  assert.equal(app.test.modelSpec("klein-2-turbo.gguf"), null, "a name of a file that is not here is no model");
-  const listed = app.status().custom;
-  assert.equal(listed.length, 1);
-  assert.equal(listed[0].steps, 20);
-  assert.equal(listed[0].ready, false, "the engine and the shared files are still to come");
-  assert.ok(listed[0].download > 0, "and the settings say how much");
-  // FLUX 2 Klein is made for 4 steps, and a name that says nothing gets 8
-  fs.writeFileSync(path.join(folder, "models", "flux2-klein-distilled.gguf"), "weights");
-  fs.writeFileSync(path.join(folder, "models", "some-model.gguf"), "weights");
-  assert.equal(app.test.modelSpec("flux2-klein-distilled.gguf").steps, 4);
-  assert.equal(app.test.modelSpec("some-model.gguf").steps, 8);
+  // The list is the app's to fill: the models the window downloads, by the names it knows
+  const listed = app.status().models;
+  assert.deepEqual(Object.keys(listed).sort(), ["flux2-klein-4b", "flux3-klein", "ideogram-4.6", "qwen-image", "z-image-turbo"], "the catalog's engine models");
+  assert.equal(app.status().custom, undefined, "the folder is not where models come from");
+  assert.equal(app.test.modelSpec("flux2-klein-4b").steps, 4, "FLUX 2 Klein is made for 4 steps");
+  assert.equal(app.test.modelSpec("flux3-klein").llm, "qwen3vl", "FLUX 3 Klein draws with the 4B encoder");
+  const zed = app.test.modelSpec("z-image-turbo");
+  assert.equal(zed.diffusion, "zimage", "Z-Image draws from its own file");
+  assert.equal(zed.llm, "qwen3instruct", "made for Qwen3-4B-Instruct-2507, not the plain Qwen3-4B");
+  assert.equal(zed.vae, "flux1vae", "and for the FLUX VAE");
+  assert.equal(zed.steps, 8, "Turbo is made for 8 steps");
+  const qwen = app.test.modelSpec("qwen-image");
+  assert.equal(qwen.llm, "qwen25vl", "Qwen Image draws with Qwen2.5-VL");
+  assert.equal(qwen.vae, "qwenimagevae", "and decodes with its own VAE");
+  assert.equal(qwen.steps, 20);
+  assert.equal(qwen.cfg, 2.5, "made for a stronger guidance than the FLUX models");
+  assert.ok(listed["qwen-image"].download >= 13065746976, "its own file, about 13 GB, counts");
+  // A file in the folder is not a model: no name, no steps, no path to it
+  assert.equal(app.test.modelSpec("my-model-20steps.gguf"), null, "a file put in by hand");
+  assert.equal(app.test.modelSpec("klein-2-turbo.gguf"), null, "a name of a file that is not here");
   assert.equal(app.test.modelSpec("../escape.gguf"), null, "a name is not a path");
+  // Nothing is installed until the window says so: the engine and every file are still to come
+  Object.entries(listed).forEach(([id, one]) => {
+    assert.equal(one.installed, false, id);
+    assert.ok(one.download > 0, id);
+    assert.ok(one.size > 0, id);
+  });
 });
 
 test("a folder found in an earlier profile is said to be found, not chosen here", (t) => {
@@ -206,25 +215,50 @@ test("a folder found in an earlier profile is said to be found, not chosen here"
   });
 });
 
-// An Ideogram file put in the folder by hand: the encoder it was made for, and its own steps
-test("an Ideogram model is drawn with the encoder it was made for", async (t) => {
+// Ideogram 4.6 in the catalog: the encoder it was made for, its steps, and what it takes
+test("Ideogram 4.6 is a model of its own, drawn with the encoder it was made for", async (t) => {
   const profile = fixture();
   const app = load(profile);
   t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
-  const folder = modelFile(profile.root, "ideogram_4.6-Q8_0.gguf");
+  const folder = modelFile(profile.root, "some-model.gguf");
   await app.setFolder(folder);
-  const spec = app.test.modelSpec("ideogram_4.6-Q8_0.gguf");
+  const spec = app.test.modelSpec("ideogram-4.6");
+  assert.equal(spec.diffusion, "ideogram46", "its own weights, one file");
   assert.equal(spec.llm, "qwen3vl8b", "Qwen3-VL-8B, not the shared 4B");
   assert.equal(spec.vae, "vae", "the shared FLUX.2 VAE is the one it wants");
   assert.equal(spec.steps, 12, "made for 12 steps");
-  // Ideogram 4 without the .6 keeps the engine's own default, and a name that says otherwise wins
-  fs.writeFileSync(path.join(folder, "models", "ideogram4-Q8_0.gguf"), "weights");
-  assert.equal(app.test.modelSpec("ideogram4-Q8_0.gguf").steps, 20);
-  assert.equal(app.test.modelSpec("ideogram4-Q8_0.gguf").llm, "qwen3vl8b");
-  fs.writeFileSync(path.join(folder, "models", "ideogram_4.6-20steps.gguf"), "weights");
-  assert.equal(app.test.modelSpec("ideogram_4.6-20steps.gguf").steps, 20, "steps in the name win");
-  // What the settings say is still to download counts the bigger encoder
-  const listed = app.status().custom.find((one) => one.name === "ideogram_4.6-Q8_0.gguf");
-  assert.equal(listed.ready, false, "the engine and the shared files are still to come");
-  assert.ok(listed.download >= 5027785568, "the encoder Ideogram needs is about 5 GB");
+  // A file with a similar name in the folder is not the model
+  assert.equal(app.test.modelSpec("ideogram_4.6-Q8_0.gguf"), null, "the folder does not make a model");
+  const here = app.status().models["ideogram-4.6"];
+  assert.equal(here.installed, false, "the engine and its files are still to come");
+  assert.ok(here.download >= 10140666976, "its own file, about 10 GB, counts");
+  assert.ok(here.size >= 10140666976 + 5027785568, "with the 8B encoder and the VAE");
+});
+
+
+test("live catalog filters gated repos, unsafe files and duplicate pinned weights", async () => {
+  const profile = fixture();
+  const sha = "a".repeat(40);
+  const request = async (url) => {
+    const u = new URL(url);
+    let data = [];
+    if (u.pathname === "/api/models" && u.searchParams.get("search") === "Z-Image-Turbo-GGUF") data = [{ id: "test/Z-Image-Turbo-GGUF" }, { id: "locked/Z-Image-Turbo-GGUF" }, { id: "test/Z-Image-Turbo-Edit-GGUF" }];
+    else if (u.pathname.includes("/tree/")) data = [
+      { path: "z-image-turbo-Q4_K_M.gguf", size: 42, lfs: { oid: "b".repeat(64) } },
+      { path: "z-image-turbo-Q4_K.gguf", size: 42, lfs: { oid: "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd" } },
+      { path: "z-image-turbo-Q4_K_M-00001-of-00002.gguf", size: 42, lfs: { oid: "c".repeat(64) } },
+    ];
+    else if (u.pathname.startsWith("/api/models/")) data = { sha, gated: u.pathname.includes("locked/") };
+    return { ok: true, json: async () => data };
+  };
+  const app = load(profile, request);
+  const rows = await app.catalog();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, "hf:test/Z-Image-Turbo-GGUF:z-image-turbo-Q4_K_M.gguf");
+  fs.mkdirSync(path.join(profile.userData, "local-ai", "models"), { recursive: true });
+  fs.writeFileSync(path.join(profile.userData, "local-ai", "models", "live.json"), JSON.stringify([rows[0], { ...rows[0], id: "hf:bad", file: "../evil.gguf" }]));
+  const restarted = load(profile);
+  assert.equal(restarted.status().live.length, 1);
+  assert.equal(restarted.test.modelSpec(rows[0].id).steps, 8);
+  assert.equal(restarted.status().models["hf:bad"], undefined);
 });

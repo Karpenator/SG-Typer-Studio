@@ -105,7 +105,7 @@
     local: {
       name: "On this device",
       local: true,
-      models: [["lama-manga", "LaMa Manga"]].concat(window.TypeRDesktop && window.TypeRDesktop.localAI ? [["flux2-klein-4b", "FLUX.2 Klein 4B"], ["flux3-klein", "FLUX 3 Klein"]] : []),
+      models: [["lama-manga", "LaMa Manga"]].concat(window.TypeRDesktop && window.TypeRDesktop.localAI ? [["flux2-klein-4b", "FLUX.2 Klein 4B"], ["flux3-klein", "FLUX 3 Klein"], ["ideogram-4.6", "Ideogram 4.6"], ["z-image-turbo", "Z-Image Turbo"], ["qwen-image", "Qwen Image"]] : []),
     },
   };
   // What the local models draw: a square of this many pixels, nothing else
@@ -127,9 +127,16 @@
   const isLocal = (service) => Boolean(SERVICES[service] && SERVICES[service].local);
   const desktopAI = (window.TypeRDesktop && window.TypeRDesktop.localAI) || null;
   const isFlux = (model) => /^flux/.test(model);
-  // FLUX drawn by the app outside the browser: the two it downloads, and any model put in the
-  // models folder by hand (a file name, which the app draws with its own text encoder and VAE)
-  const isFluxLike = (model) => isFlux(model) || /\.gguf$/i.test(String(model || ""));
+  // The models the desktop engine draws: every model the window lists except LaMa, which draws
+  // in the browser, plus FLUX by name for the services outside (an API model called flux-… takes
+  // FLUX's sizes). A file put in the models folder by hand is not one of them — the window
+  // lists what the app downloads, and only that
+  const isFluxLike = (model) => {
+    const id = String(model || "");
+    if (id === "lama-manga") return false;
+    // hf:… is a row the catalog brought: it was matched to a family, so it draws in the engine
+    return isFlux(id) || id.startsWith("hf:") || SERVICES.local.models.some(([key]) => key === id);
+  };
 
   // What a picture costs, in US dollars, as the services listed it on 2026-11-05. Google bills
   // tokens: its rates per million (in, text and thinking out, image out) give the cost of each
@@ -192,15 +199,15 @@
   // OpenRouter's catalogue is discovered from the Image API, not restricted to the shortcuts
   // above. The map holds the request capabilities advertised by each model.
   let openRouterModels = [];
-  // Models put in the folder on this computer by hand, read from the app when it lists them:
-  // the settings show them beside the two the app downloads, under their file's name
-  let localFound = [];
-  const foundLocal = (models) => {
-    localFound = (models || []).map((one) => one && one.name).filter((name) => typeof name === "string" && name);
-  };
+  // Models from the desktop engine's own list: the page only names them. A saved choice under
+  // an old name (a file once put in the folder by hand) is left out, not guessed at
+  // The models the catalog brought from HuggingFace, as the last status listed them: the
+  // settings take them beside the app's own, under the names the window gave them
+  let liveModels = [];
+  let liveLoaded = !desktopAI;
   const modelsOf = (settings, service = settings.service) => {
-    const discovered = service === "openrouter" ? openRouterModels : service === "local" ? localFound.map((name) => [name, name]) : [];
-    const models = SERVICES[service].models.concat(discovered, ((settings.custom && settings.custom[service]) || []).map((slug) => [slug, slug]));
+    const discovered = service === "openrouter" ? openRouterModels : [];
+    const models = SERVICES[service].models.concat(discovered, service === "local" ? liveModels : [], ((settings.custom && settings.custom[service]) || []).map((slug) => [slug, slug]));
     const current = settings.models && settings.models[service];
     if ((service === "custom" || service === "openrouter") && current && !models.some(([id]) => id === current)) models.unshift([current, current]);
     return models.filter(([id], index) => models.findIndex(([other]) => other === id) === index);
@@ -231,7 +238,7 @@
   };
   const modelOf = (settings, service = settings.service) => {
     const wanted = settings.models?.[service];
-    return wanted && modelsOf(settings, service).some(([id]) => id === wanted) ? wanted : SERVICES[service].models[0][0];
+    return wanted && ((service === "local" && !liveLoaded && wanted.startsWith("hf:")) || modelsOf(settings, service).some(([id]) => id === wanted)) ? wanted : SERVICES[service].models[0][0];
   };
   // A model as people find it: fal.ai's page address or its slug ("fal-ai/flux-pro/kontext"),
   // Google's id ("gemini-3-pro-image", or "models/…"). Null when it can't be one.
@@ -720,6 +727,7 @@
       return viaAdobe({ model, canvas, mask, prompt: asked, size, signal });
     }
     if (isLocal(service)) {
+      await localStatus().catch(() => null);
       const model = modelOf(settings);
       if (!isFluxLike(model)) return viaLocal({ canvas, mask, signal, onProgress });
       const words = (prompt || "").trim();
@@ -883,28 +891,50 @@
       if (signal) signal.removeEventListener("abort", stop);
     }
   };
-  // What is still to download for the model in use, in bytes: 0 when it is here, or not a FLUX.
-  // A model put in the folder by hand has its own weights already: only the text encoder and the
-  // VAE it shares with the others are counted
+  // What is still to download for the model in use, in bytes: 0 when it is here, or not one of
+  // the engine's models. The app knows what each needs; the folder is not asked
   const localDownload = async (settings) => {
     const model = modelOf(settings);
     if (!desktopAI || !isLocal(settings.service) || !isFluxLike(model)) return 0;
     const now = await desktopAI.status();
-    const found = now && (now.custom || []).find((one) => one.name === model);
-    if (found) return found.ready ? 0 : found.download || 0;
     return now && now.models[model] && !now.models[model].installed ? now.models[model].download : 0;
   };
   const localStatus = () => (desktopAI ? desktopAI.status().then((now) => {
-    // What is in the folder now: the list of models follows it, without a restart
-    if (now) foundLocal(now.custom);
+    liveModels = now && Array.isArray(now.live) ? now.live.map((one) => [one.id, one.name]) : [];
+    liveLoaded = true;
     return now;
   }) : Promise.resolve(null));
+  if (desktopAI && typeof desktopAI.status === "function") localStatus().catch(() => {});
+  const localCatalog = () => desktopAI && desktopAI.catalog ? desktopAI.catalog() : Promise.resolve([]);
   const localInstall = async (model, onProgress, signal) => {
-    if (!desktopAI || !isFluxLike(model)) throw new GenerativeError("local", "This model is installed by its first browser generation.");
-    if (!(await localDownload({ service: "local", models: { local: model }, custom: {} }))) return localStatus();
-    return askApp((id) => desktopAI.install(id, model), signal, onProgress);
+    const id = model && typeof model === "object" ? String(model.id || "") : model;
+    if (!desktopAI || !isFluxLike(id)) throw new GenerativeError("local", "This model is installed by its first browser generation.");
+    const now = await localStatus();
+    const here = now && now.models && now.models[id];
+    if (here && here.installed) return now;
+    // The main process resolves catalog IDs against its own verified search results.
+    return askApp((job) => desktopAI.install(job, id), signal, onProgress);
   };
   const localRemove = (model) => (desktopAI ? desktopAI.remove(model) : Promise.resolve(null));
+  // LaMa Manga's files, fetched and checked now instead of at the first fill: the same worker,
+  // asked only to load. Progress arrives as { phase: "download", loaded, total }, like an
+  // install's, so the window counts it the same way. Only the browser can do this part.
+  const localLoad = async (onProgress, signal) => {
+    const id = ++nextId;
+    const thread = startWorker();
+    workerJobs += 1;
+    try {
+      return await new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject, onProgress: onProgress || (() => {}) });
+        if (signal) signal.addEventListener("abort", () => {
+          if (pending.delete(id)) reject(new DOMException("Aborted", "AbortError"));
+        }, { once: true });
+        thread.postMessage({ id, load: true });
+      });
+    } finally {
+      releaseWorker();
+    }
+  };
   // Where the models are kept on this computer, and a way to open it (п. 6)
   const localFolder = () => (desktopAI && desktopAI.folder ? desktopAI.folder() : Promise.resolve(null));
   const localShowFolder = () => (desktopAI && desktopAI.show ? desktopAI.show() : Promise.resolve(false));
@@ -1027,5 +1057,5 @@
     }
   };
 
-  window.TypeRGenerative = { SERVICES, DEFAULT_PROMPT, LOCAL_SIZE, LAMA_SIZE, load, save, modelOf, modelsOf, slugOf, ready, isLocal, isFlux, isFluxLike, takesPrompt, fixedSize, drawsInPlace, longestFor, localReady, localDownload, localStatus, localInstall, localRemove, localFolder, localShowFolder, localPickFolder, localSetFolder, localFreeSpace, localElsewhere, localMigrate, ratiosFor, generate, discoverOpenRouter, endpointOf, GenerativeError, qualitiesOf, qualityOf, priceOf, costOf, refreshPrices, spent, resetSpent, adobeStatus, adobeConnect, adobeDisconnect, adobeCredits };
+  window.TypeRGenerative = { SERVICES, DEFAULT_PROMPT, LOCAL_SIZE, LAMA_SIZE, load, save, modelOf, modelsOf, slugOf, ready, isLocal, isFlux, isFluxLike, takesPrompt, fixedSize, drawsInPlace, longestFor, localReady, localDownload, localStatus, localCatalog, localInstall, localRemove, localLoad, localFolder, localShowFolder, localPickFolder, localSetFolder, localFreeSpace, localElsewhere, localMigrate, ratiosFor, generate, discoverOpenRouter, endpointOf, GenerativeError, qualitiesOf, qualityOf, priceOf, costOf, refreshPrices, spent, resetSpent, adobeStatus, adobeConnect, adobeDisconnect, adobeCredits };
 })();

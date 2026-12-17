@@ -4213,6 +4213,7 @@
   const cantRunText = (now, model) => fill(T(now.memory === false ? "{model} needs a computer with at least 16 GB of memory." : "{model} doesn't run on this computer."), { model });
   // FLUX on this computer is downloaded the first time it's used, once agreed: about 6 GB
   const agreeToDownload = async (account) => {
+    if (Gen.isLocal(account.service)) await Gen.localStatus().catch(() => null);
     if (Gen.isLocal(account.service) && Gen.isFluxLike(Gen.modelOf(account))) {
       const now = await Gen.localStatus().catch(() => null);
       if (now && !now.available) {
@@ -4297,12 +4298,9 @@
         options(qualitySelect, qualities.map(([value, usd]) => [value, `${QUALITY_NAMES[value] || value} · ${money(usd)}`]));
         qualitySelect.value = Gen.qualityOf({ quality }, service, model);
       }
-      // The two models the app downloads itself, and a file put in the models folder by hand
-      // beside them: the same kind of model, but its own weights and its own steps
-      // LaMa Manga is one of those two lists too, but it draws in the browser: only the models
-      // the app runs itself take this line
+      // The models the app downloads and runs itself take this line, with their size and a way
+      // to get them; LaMa Manga draws in the browser and takes another
       const builtIn = Boolean(Gen.SERVICES[service].models.some(([id]) => id === model)) && Gen.isFluxLike(model);
-      const found = Gen.isLocal(service) && !builtIn && Gen.isFluxLike(model) ? [model, model] : null;
       if (service === "custom") {
         price.textContent = apiModes.custom === "json"
           ? T("Uses the OpenRouter-compatible JSON /images endpoint below, with the selection in input_references. A local server may work without a key.")
@@ -4464,42 +4462,6 @@
           }
           price.append(" ", line);
         });
-      } else if (found && one && one.free) {
-        // A model put in the folder by hand: it draws with the app's own text encoder and VAE,
-        // and those may still have to be downloaded (its own file is the user's)
-        const named = modelName({ custom, service }, model);
-        price.textContent = fill(T("Free, on this computer: {model} was found in the models folder. It draws with the same text encoder and VAE as the others, and with its own weights."), { model: named });
-        const line = document.createElement("span");
-        line.className = "gensettings__local";
-        price.append(" ", line);
-        Gen.localStatus().then((now) => {
-          const mine = now && (now.custom || []).find((entry) => entry.name === model);
-          if (!mine || !line.isConnected) return;
-          if (mine.ready) line.textContent = fill(T("Ready: {steps} steps."), { steps: mine.steps });
-          else {
-            line.textContent = `${fill(T("The text encoder and the VAE it shares need {size} more: "), { size: sizeText(mine.download) })} `;
-            const install = document.createElement("button");
-            install.type = "button";
-            install.className = "btn btn--small";
-            install.textContent = T("Download");
-            install.addEventListener("click", async () => {
-              install.disabled = true;
-              try {
-                await Gen.localInstall(model, (step) => {
-                  if (step.phase === "download" && step.total) line.textContent = fill(T("Downloading {model}: {percent}%"), { model: named, percent: Math.floor(step.loaded / step.total * 100) });
-                }, listeners.signal);
-                if (price.isConnected) showModels();
-              } catch (error) {
-                if (error.name !== "AbortError" && price.isConnected) {
-                  line.textContent = generativeMessage(error, { service: "local", models: { local: model }, custom });
-                  line.append(" ", install);
-                  install.disabled = false;
-                }
-              }
-            });
-            line.appendChild(install);
-          }
-        });
       } else if (one && one.free) {
         // Free, after a download: says whether it's done
         price.textContent = T("Free, without a key: the model runs in this browser and takes no prompt, it redraws the selection from what surrounds it. It downloads once (234 MB), then works offline.");
@@ -4513,6 +4475,142 @@
     };
     // A list built again while the models' state is read: only the last one gets it
     let modelsTurn = 0;
+    // The window with every model this computer can draw: what is here, what is not, and one
+    // press to get what is missing — from Hugging Face, checked, into the models' folder.
+    // Nothing is fetched until a row's Download is pressed; closing the window stops it.
+    const modelsButton = document.createElement("button");
+    modelsButton.type = "button";
+    modelsButton.className = "btn btn--small";
+    modelsButton.textContent = T("Models…");
+    modelsButton.hidden = true;
+    modelsButton.addEventListener("click", () => modelsWindow());
+    const modelsWindow = async () => {
+      const stop = new AbortController();
+      const body = document.createElement("div");
+      body.append(hint(T("Downloaded from Hugging Face with one press, checked, and kept in the models' folder. A file put in the folder by hand is not used.")));
+      const engineModel = Gen.SERVICES.local.models.find(([id]) => id !== "lama-manga");
+      const now = await Gen.localStatus().catch(() => null);
+      if (now && !now.available && engineModel) body.append(hint(cantRunText(now, engineModel[1])));
+      const list = document.createElement("ul");
+      list.className = "gensettings__models";
+      body.append(list);
+      let catalog = [];
+      let catalogState = T("Searching Hugging Face for compatible models…");
+      const named = (id) => {
+        const one = Gen.SERVICES.local.models.find(([key]) => key === id);
+        const live = catalog.find((item) => item.id === id) || (now && now.live || []).find((item) => item.id === id);
+        return one ? one[1] : live ? live.name : id;
+      };
+      const progress = (state, id) => (step) => {
+        if (step.phase === "download" && step.total && list.isConnected) {
+          state.textContent = fill(T("Downloading {model}: {percent}%"), { model: named(id), percent: Math.floor(step.loaded / step.total * 100) });
+        }
+      };
+      const failed = (state, error) => {
+        if (error.name !== "AbortError" && list.isConnected) state.textContent = generativeMessage(error, { service: "local", models: { local: state.dataset.model }, custom });
+      };
+      let turn = 0;
+      let closed = false;
+      const show = async () => {
+        const mine = ++turn;
+        const lama = await Gen.localReady().catch(() => false);
+        const fresh = await Gen.localStatus().catch(() => null);
+        if (mine !== turn || closed) return;
+        list.textContent = "";
+        const live = [...(fresh && fresh.live || []), ...catalog].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
+        const rows = Gen.SERVICES.local.models.map(([id]) => ({ id })).concat(live);
+        for (const entry of rows) {
+          const { id } = entry;
+          if (id.startsWith("hf:") && !list.querySelector(".catalog-heading")) {
+            const heading = document.createElement("li");
+            heading.className = "catalog-heading";
+            heading.textContent = T("Hugging Face catalog");
+            list.appendChild(heading);
+          }
+          const row = document.createElement("li");
+          const name = document.createElement("span");
+          name.textContent = entry.name || named(id);
+          name.title = entry.name || named(id);
+          const state = document.createElement("small");
+          state.dataset.model = id;
+          const action = document.createElement("button");
+          action.type = "button";
+          action.className = "btn btn--small";
+          row.append(name, state, action);
+          list.appendChild(row);
+          const done = () => { show(); showModels(); };
+          if (id === "lama-manga") {
+            if (lama) {
+              state.textContent = `${sizeText(Gen.LAMA_SIZE)} · ${T("Downloaded")}`;
+              action.hidden = true;
+              continue;
+            }
+            state.textContent = sizeText(Gen.LAMA_SIZE);
+            action.textContent = T("Download");
+            action.addEventListener("click", async () => {
+              action.disabled = true;
+              try {
+                await Gen.localLoad(progress(state, id), stop.signal);
+              } catch (error) {
+                failed(state, error);
+                action.disabled = false;
+                return;
+              }
+              if (list.isConnected) done();
+            });
+            continue;
+          }
+          const here = (fresh && fresh.models && fresh.models[id]) || (id.startsWith("hf:") && entry.size ? { installed: false, download: entry.size } : null);
+          if (!here) {
+            action.hidden = true;
+            continue;
+          }
+          if (here.installed) {
+            state.textContent = `${sizeText(here.size)} · ${T("Downloaded")}`;
+            action.textContent = T("Remove");
+            action.addEventListener("click", async () => {
+              action.disabled = true;
+              await Gen.localRemove(id).catch(() => null);
+              if (list.isConnected) done();
+            });
+          } else {
+            state.textContent = sizeText(here.download) + (id.startsWith("hf:") && !(fresh && fresh.models && fresh.models[id]) ? ` · ${T("model weights; dependencies may add more")}` : "");
+            action.textContent = T("Download");
+            action.addEventListener("click", async () => {
+              action.disabled = true;
+              try {
+                await Gen.localInstall(id, progress(state, id), stop.signal);
+              } catch (error) {
+                failed(state, error);
+                action.disabled = false;
+                return;
+              }
+              if (list.isConnected) done();
+            });
+          }
+        }
+        if (catalogState) {
+          const message = document.createElement("li");
+          message.textContent = catalogState;
+          list.appendChild(message);
+        }
+      };
+      await show();
+      Gen.localCatalog().then((items) => {
+        catalog = Array.isArray(items) ? items : [];
+        catalogState = catalog.length ? "" : T("No compatible models found on Hugging Face.");
+        if (!closed) show();
+      }).catch(() => {
+        catalogState = T("Could not load the Hugging Face catalog. Check your connection.");
+        if (!closed) show();
+      });
+      try {
+        await dialog({ title: T("Models for this computer"), body, ok: T("Close"), cancel: false });
+      } finally {
+        closed = true;
+        stop.abort();
+      }
+    };
     const showModels = () => {
       options(modelSelect, Gen.modelsOf({ models, custom }, service).map(([id, text]) => {
         const one = Gen.priceOf({ quality }, service, id);
@@ -4520,26 +4618,18 @@
       }));
       modelSelect.value = Gen.modelOf({ models, custom }, service);
       showPrice();
+      modelsButton.hidden = !Gen.isLocal(service);
       // FLUX on this computer: its size beside it, and whether it's already downloaded
       const turn = ++modelsTurn;
       if (!Gen.isLocal(service)) return;
       Gen.localStatus().then((now) => {
         if (!now || !now.models || !modelSelect.isConnected || turn !== modelsTurn) return;
-        // A model put in the folder by hand is new here: the list takes it, with the model just
-        // chosen still chosen
-        const found = (now.custom || []).map((one) => one.name);
-        if (found.some((name) => !Array.from(modelSelect.options).some((option) => option.value === name))) {
-          const keep = modelSelect.value;
-          options(modelSelect, Gen.modelsOf({ models, custom }, service).map(([id, text]) => [id, text]));
-          modelSelect.value = keep && Array.from(modelSelect.options).some((option) => option.value === keep) ? keep : Gen.modelOf({ models, custom }, service);
-          showPrice();
+        const available = Gen.modelsOf({ models, custom }, service);
+        if (available.some(([id]) => !Array.from(modelSelect.options).some((option) => option.value === id))) {
+          options(modelSelect, available);
+          modelSelect.value = Gen.modelOf({ models, custom }, service);
         }
         Array.from(modelSelect.options).forEach((option) => {
-          const custom = (now.custom || []).find((one) => one.name === option.value);
-          if (custom) {
-            option.textContent += ` · ${sizeText(custom.size)}${custom.ready ? ` · ${T("Downloaded")}` : ""}`;
-            return;
-          }
           const here = now.models[option.value];
           const bytes = here && (here.installed ? here.size : here.download);
           if (!bytes || !Gen.isFluxLike(option.value)) return;
@@ -4586,7 +4676,7 @@
     // fal.ai's prices, read again when they're a day old
     Gen.refreshPrices(saved).then((changed) => { if (changed && pane.isConnected) showModels(); });
     const used = card();
-    used.append(field(T("Service"), serviceSelect), field(T("Model"), modelSelect), price, qualityField, total);
+    used.append(field(T("Service"), serviceSelect), field(T("Model"), modelSelect), modelsButton, price, qualityField, total);
     pane.append(hint(T("Generative Fill sends the selection and its surroundings to the service you choose. Connect your account or enter that service's API key below.")), used);
     let adobeButton = null;
     if (Gen.SERVICES.adobe) {

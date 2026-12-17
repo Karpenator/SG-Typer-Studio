@@ -31,12 +31,104 @@ const FILES = {
   qwen3vl: { name: "Qwen3VL-4B-Instruct-Q4_K_M.gguf", url: `${HF}Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/Qwen3VL-4B-Instruct-Q4_K_M.gguf`, sha256: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a", size: 2497281664 },
   // Ideogram is made for this bigger encoder rather than the 4B one the other models share
   qwen3vl8b: { name: "Qwen3-VL-8B-Instruct-Q4_K_M.gguf", url: `${HF}unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-Q4_K_M.gguf`, sha256: "108e7ff92b78eefd3db4741885104acba514255c11b617d3c7b197a5f46efe89", size: 5027785568 },
+  // Ideogram 4.6 draws from this one file, made for it
+  ideogram46: { name: "ideogram_4.6-Q8_0.gguf", url: `${HF}leejet/Ideogram-4.6-dev-GGUF/resolve/b04f25e3dbe125cfbcd83d4eeea372eef9ebd70b/ideogram_4.6-Q8_0.gguf`, sha256: "84dd83b70bbec8537c59dfc98017f4137f75344d1d36ee6898023182319e6c24", size: 10140666976 },
+  // Z-Image-Turbo draws from this one file
+  zimage: { name: "z_image_turbo-Q4_K.gguf", url: `${HF}leejet/Z-Image-Turbo-GGUF/resolve/c61c0e422dc8b541b7548cf33a4ef8302b0f8085/z_image_turbo-Q4_K.gguf`, sha256: "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd", size: 3864250304 },
+  // Z-Image is made for Qwen3-4B-Instruct-2507, not the plain Qwen3-4B the FLUX models share
+  qwen3instruct: { name: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", url: `${HF}unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`, sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597", size: 2497281120 },
+  // The FLUX VAE, the one Z-Image was made for
+  flux1vae: { name: "ae.safetensors", url: `${HF}Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors`, sha256: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38", size: 335304388 },
+  qwenimage: { name: "Qwen_Image-Q4_K_M.gguf", url: `${HF}QuantStack/Qwen-Image-GGUF/resolve/257f261fa92593bed760aa6fa3f7921a49fea00f/Qwen_Image-Q4_K_M.gguf`, sha256: "645473886d7dbb0103f84c563c798f7b0867293d919752d4d6be6a432b0bc988", size: 13065746976 },
+  // Qwen Image draws with Qwen2.5-VL and its own VAE
+  qwen25vl: { name: "Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf", url: `${HF}mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/cfa2baa09946b211c107e6e104948987a64dd2c1/Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf`, sha256: "0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94", size: 4683072512 },
+  qwenimagevae: { name: "qwen_image_vae.safetensors", url: `${HF}Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors`, sha256: "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f", size: 253806246 },
 };
-// Each model: its diffusion model, its text encoder, the VAE they share, and its steps (FLUX 3
-// Klein is made for 16; 8 erase as well, in half the time)
+// Each model: its diffusion model, its text encoder, the VAE it decodes with, and its steps
+// (FLUX 3 Klein is made for 16; 8 erase as well, in half the time). A model may also say the
+// guidance it was made for, when 1 is not it.
 const MODELS = {
   "flux2-klein-4b": { diffusion: "klein2", llm: "qwen3", vae: "vae", steps: 4 },
   "flux3-klein": { diffusion: "klein3", llm: "qwen3vl", vae: "vae", steps: 8 },
+  "ideogram-4.6": { diffusion: "ideogram46", llm: "qwen3vl8b", vae: "vae", steps: 12 },
+  "z-image-turbo": { diffusion: "zimage", llm: "qwen3instruct", vae: "flux1vae", steps: 8 },
+  "qwen-image": { diffusion: "qwenimage", llm: "qwen25vl", vae: "qwenimagevae", steps: 20, cfg: 2.5 },
+};
+// Models the catalog found on HuggingFace: the family's encoder, VAE and steps with this
+// repository's own file, adopted into FILES and MODELS like any other. live.json sits beside
+// the models, so a folder carried to another computer keeps them, and it is written only once
+// a download has finished — a failed install leaves nothing behind.
+// Only exact base-model repository names and matching diffusion files are accepted. A name
+// match is a conservative filter, not a guarantee about third-party weights or their license.
+const LIVE_FAMILIES = {
+  "flux2-klein-4b": { search: "FLUX.2-klein-4B-GGUF", repo: /^flux[.-]2[-_]klein[-_]4b[-_]gguf$/i, file: /^flux[-_.]2[-_]klein[-_]4b[-_].*\.gguf$/i },
+  "flux3-klein": { search: "flux-3-image-klein-GGUF", repo: /^flux[-_.]3[-_]image[-_]klein[-_]gguf$/i, file: /^flux[-_.]?3[-_]image[-_]klein[-_].*\.gguf$/i },
+  "ideogram-4.6": { search: "Ideogram-4.6-dev-GGUF", repo: /^ideogram[-_.]4[.]6[-_]dev[-_]gguf$/i, file: /^ideogram[-_.]4[.]6[-_].*\.gguf$/i },
+  "z-image-turbo": { search: "Z-Image-Turbo-GGUF", repo: /^z[-_]image[-_]turbo[-_]gguf$/i, file: /^z[-_]image[-_]turbo[-_].*\.gguf$/i },
+  "qwen-image": { search: "Qwen-Image-GGUF", repo: /^qwen[-_]image[-_]gguf$/i, file: /^qwen[-_]image[-_].*\.gguf$/i },
+};
+const liveEntries = new Map();
+let catalogEntries = new Map();
+const livePath = () => path.join(root(), "models", "live.json");
+const forgetLive = (id) => { delete FILES[id]; delete MODELS[id]; liveEntries.delete(id); };
+const adoptLive = (d) => {
+  const family = d && Object.hasOwn(LIVE_FAMILIES, d.family) && LIVE_FAMILIES[d.family];
+  const repo = d && typeof d.repo === "string" && d.repo.split("/");
+  const valid = family && repo && repo.length === 2 && /^[\w.-]+$/.test(repo[0]) && family.repo.test(repo[1]) &&
+    typeof d.file === "string" && d.file === path.basename(d.file) && family.file.test(d.file) && /(?:Q[234568]_[0-9K](?:_[MS])?|F16|BF16)\.gguf$/i.test(d.file) &&
+    /^[a-f0-9]{40}$/i.test(d.revision) && /^[a-f0-9]{64}$/i.test(d.sha256) && Number.isSafeInteger(d.size) && d.size > 0 &&
+    d.id === `hf:${d.repo}:${d.file}`;
+  if (!valid) throw new LocalError("other", "Invalid catalog model.");
+  const name = `hf-${crypto.createHash("sha256").update(d.id).digest("hex").slice(0, 24)}.gguf`;
+  FILES[d.id] = { name, url: `${HF}${d.repo}/resolve/${d.revision}/${encodeURIComponent(d.file)}`, sha256: d.sha256, size: d.size };
+  MODELS[d.id] = { ...MODELS[d.family], diffusion: d.id };
+  liveEntries.set(d.id, d);
+};
+const persistLive = async () => {
+  await fs.promises.mkdir(path.dirname(livePath()), { recursive: true });
+  const temp = `${livePath()}.tmp`;
+  await fs.promises.writeFile(temp, JSON.stringify([...liveEntries.values()], null, 2));
+  await fs.promises.rename(temp, livePath());
+};
+let hydrated = false;
+const hydrateLive = () => {
+  if (hydrated) return;
+  hydrated = true;
+  [...liveEntries.keys()].forEach(forgetLive);
+  try {
+    const list = JSON.parse(fs.readFileSync(livePath(), "utf8"));
+    if (Array.isArray(list)) list.forEach((d) => { try { adoptLive(d); } catch (_) {} });
+  } catch (_) { /* No catalog models in this folder yet. */ }
+};
+const catalog = async () => {
+  const found = new Map();
+  const get = async (url) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`HuggingFace HTTP ${response.status}`);
+    return response.json();
+  };
+  const results = await Promise.allSettled(Object.entries(LIVE_FAMILIES).map(async ([family, rule]) => {
+    const repos = await get(`${HF}api/models?search=${encodeURIComponent(rule.search)}&sort=downloads&direction=-1&limit=50`);
+    if (!Array.isArray(repos)) throw new Error("Invalid HuggingFace response");
+    await Promise.all(repos.filter((r) => typeof r.id === "string" && r.id.split("/").length === 2 && /^[\w.-]+$/.test(r.id.split("/")[0]) && rule.repo.test(r.id.split("/")[1])).slice(0, 10).map(async (r) => {
+      try {
+        const info = await get(`${HF}api/models/${r.id}?expand=sha&expand=gated`);
+        if (info.gated !== false || !/^[a-f0-9]{40}$/i.test(info.sha)) return;
+        const tree = await get(`${HF}api/models/${r.id}/tree/${info.sha}?recursive=true&limit=1000`);
+        if (!Array.isArray(tree)) return;
+        for (const item of tree) {
+          if (typeof item.path !== "string" || item.path !== path.basename(item.path) || !rule.file.test(item.path) || !/(?:Q[234568]_[0-9K](?:_[MS])?|F16|BF16)\.gguf$/i.test(item.path) || !item.lfs || !/^[a-f0-9]{64}$/i.test(item.lfs.oid) || !Number.isSafeInteger(item.size) || item.size <= 0) continue;
+          const pin = FILES[MODELS[family].diffusion];
+          if (pin.sha256 === item.lfs.oid) continue;
+          const d = { id: `hf:${r.id}:${item.path}`, family, repo: r.id, file: item.path, revision: info.sha, sha256: item.lfs.oid, size: item.size, name: `${r.id} · ${item.path}` };
+          found.set(d.id, d);
+        }
+      } catch (_) { /* An unavailable repository does not hide other results. */ }
+    }));
+  }));
+  if (results.every((r) => r.status === "rejected")) throw new LocalError("other", "HuggingFace catalog is unavailable.");
+  catalogEntries = found;
+  return [...found.values()];
 };
 // The server keeps its model in memory (about 5 GB) this long after the last fill
 const IDLE = 5 * 60 * 1000;
@@ -137,7 +229,12 @@ const writeChoice = async (folder) => {
 // Where the engine and the models are: the folder picked in the settings, else the environment
 // variable, else the app's own folder. Everything below reads it, so picking another folder
 // moves what is downloaded from then on; a model already somewhere else is downloaded again.
-const root = () => savedFolder() || process.env.TYPER_LOCAL_AI_DIR || path.join(app.getPath("userData"), "local-ai");
+const root = () => {
+  // Every path runs through here, so the folder's live.json is read on the first one, and
+  // re-read after a new choice (setFolder clears the mark)
+  hydrateLive();
+  return savedFolder() || process.env.TYPER_LOCAL_AI_DIR || path.join(app.getPath("userData"), "local-ai");
+};
 const engineDir = () => path.join(root(), "engine");
 const filePath = (key) => path.join(root(), "models", FILES[key].name);
 // A file is kept once checked: its mark says so, so it isn't hashed again at every start
@@ -155,44 +252,19 @@ const filesOf = (model) => {
 };
 const engineReady = () => Boolean(engine) && isChecked(path.join(engineDir(), "engine.zip"), engine.size) && fs.existsSync(path.join(engineDir(), engine.server));
 const installed = (model) => {
+  root();
   const one = MODELS[model];
   if (!one) return false;
   return engineReady() && filesOf(model).every((key) => isChecked(filePath(key), FILES[key].size));
 };
-// A model put in the folder by hand needs the engine and the files it shares with the others,
-// not the weights it brings itself
-const installedCustom = (spec) => engineReady() && [spec.llm, spec.vae].every((key) => isChecked(filePath(key), FILES[key].size));
 // What is still to download for a model, in bytes
 const missing = (model) => {
   let bytes = engine && !engineReady() ? engine.size : 0;
   filesOf(model).forEach((key) => { if (!isChecked(filePath(key), FILES[key].size)) bytes += FILES[key].size; });
   return bytes;
 };
-// Weights put in the models folder by hand, so the settings can list them: every .gguf the app
-// did not download itself. A diffusion model published this way is the one that draws; its text
-// encoder and VAE are the models' own. The name is the file's, without its extension.
-const GGUF = /\.gguf$/i;
+// The app's own files: the name is what a model needs, not the model
 const ownFiles = () => new Set(Object.keys(FILES).map((key) => FILES[key].name));
-const foundModels = () => {
-  let entries = [];
-  try {
-    entries = fs.readdirSync(path.join(root(), "models"), { withFileTypes: true });
-  } catch (error) {
-    return [];
-  }
-  const own = ownFiles();
-  return entries
-    .filter((entry) => entry.isFile() && GGUF.test(entry.name) && !own.has(entry.name))
-    .map((entry) => entry.name)
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => {
-      let size = 0;
-      try {
-        size = fs.statSync(path.join(root(), "models", name)).size;
-      } catch (error) {}
-      return { name, size };
-    });
-};
 const status = () => ({
   available: Boolean(engine) && enoughMemory,
   memory: enoughMemory,
@@ -203,16 +275,8 @@ const status = () => ({
   folderFound: !hasChoice() && Boolean(savedFolder()) && path.resolve(savedFolder()) !== path.resolve(defaultFolder()),
   defaultFolder: defaultFolder(),
   models: Object.fromEntries(Object.keys(MODELS).map((model) => [model, { installed: installed(model), download: missing(model), size: filesOf(model).reduce((sum, key) => sum + FILES[key].size, 0) + (engine ? engine.size : 0) }])),
-  // What else is in the models folder: a diffusion model put there by hand, used with the app's
-  // own text encoder and VAE, and drawn with the steps it was made for unless said otherwise
-  // Whether each one can draw yet: its own file is here, but the text encoder and the VAE the
-  // app shares may still have to be downloaded, and the settings say so
-  custom: foundModels().map((one) => {
-    const spec = modelSpec(one.name);
-    const download = spec ? [spec.llm, spec.vae].reduce((sum, key) => sum + (isChecked(filePath(key), FILES[key].size) ? 0 : FILES[key].size), engine && !engineReady() ? engine.size : 0) : 0;
-    const ready = Boolean(spec && installedCustom(spec));
-    return { name: one.name, size: one.size, steps: spec ? spec.steps : 8, ready, download: ready ? 0 : download };
-  }),
+  // The models the catalog brought from HuggingFace, by the names the settings should show
+  live: [...liveEntries.values()].map(({ id, name, size }) => ({ id, name, size })),
 });
 
 class LocalError extends Error {
@@ -305,12 +369,18 @@ let installing = Promise.resolve();
 const install = (model, signal, onProgress) => {
   const run = installing.then(async () => {
     if (!engine || !enoughMemory) throw new LocalError("unsupported");
-    // A model put in the folder by hand brings its own weights: only what it shares is downloaded
-    const spec = modelSpec(model);
+    // A model from the catalog arrives as its whole descriptor: adopted first, so its file
+    // joins the download like the rest, and written to live.json only when it has landed
+    root();
+    const id = typeof model === "string" ? model : "";
+    const live = catalogEntries.get(id);
+    const alreadyLive = liveEntries.has(id);
+    if (live && !alreadyLive) adoptLive(live);
+    const spec = modelSpec(id);
     if (!spec) throw new LocalError("other", "Unknown model.");
     const parts = [];
     if (!engineReady()) parts.push({ file: engine, target: path.join(engineDir(), "engine.zip"), engine: true });
-    (spec.custom ? [spec.llm, spec.vae] : filesOf(model)).forEach((key) => parts.push({ file: FILES[key], target: filePath(key) }));
+    filesOf(id).forEach((key) => parts.push({ file: FILES[key], target: filePath(key) }));
     const total = parts.reduce((sum, one) => sum + one.file.size, 0);
     const done = parts.map(() => 0);
     let told = 0;
@@ -349,7 +419,11 @@ const install = (model, signal, onProgress) => {
     if (signal) signal.removeEventListener("abort", cancelled);
     const failures = ends.filter((end) => end.status === "rejected").map((end) => end.reason);
     // The worker stopped by the other says "cancelled": the other's reason is the one to tell
-    if (failures.length) throw failures.find((error) => !(error instanceof LocalError && error.kind === "cancelled")) || failures[0];
+    if (failures.length) {
+      if (live && !alreadyLive) forgetLive(id);
+      throw failures.find((error) => !(error instanceof LocalError && error.kind === "cancelled")) || failures[0];
+    }
+    if (live) await persistLive();
     return status();
   });
   installing = run.catch(() => {});
@@ -364,12 +438,16 @@ const remove = (model) => {
   return run;
 };
 const removeNow = async (model) => {
+  root();
   if (!MODELS[model]) return status();
   if (server && server.model === model) stopServer();
   const kept = new Set(Object.keys(MODELS).filter((other) => other !== model && installed(other)).flatMap(filesOf));
   // A file put in the folder by hand is not the app's to remove: of a model whose sharing files
   // another model still needs, nothing goes
-  if (kept.size && filesOf(model).every((key) => kept.has(key))) return status();
+  if (kept.size && filesOf(model).every((key) => kept.has(key))) {
+    if (liveEntries.has(model)) { forgetLive(model); await persistLive(); }
+    return status();
+  }
   for (const key of filesOf(model)) {
     if (kept.has(key)) continue;
     for (const one of [filePath(key), markPath(filePath(key)), `${filePath(key)}.part`]) await fs.promises.rm(one, { force: true });
@@ -377,6 +455,11 @@ const removeNow = async (model) => {
   if (!kept.size) {
     stopServer();
     await fs.promises.rm(engineDir(), { recursive: true, force: true });
+  }
+  // A model the catalog brought goes from the list as well as from the disk
+  if (model.startsWith("hf:")) {
+    forgetLive(model);
+    await persistLive();
   }
   return status();
 };
@@ -512,28 +595,9 @@ const ask = async (port, route, body, signal) => {
   if (!response.ok) throw new LocalError("local", (json && json.error && (json.error.message || json.error)) || text.slice(0, 300) || `HTTP ${response.status}`);
   return json;
 };
-// A model the app knows, or one put in the models folder by hand: the same text encoder and VAE
-// draw it, and it is called by its file's name. Null when there is no such file.
-const modelSpec = (model) => {
-  if (MODELS[model]) return Object.assign({ id: model }, MODELS[model]);
-  const name = String(model || "");
-  if (!name || name !== path.basename(name) || !GGUF.test(name)) return null;
-  const file = path.join(root(), "models", name);
-  try {
-    if (!fs.statSync(file).isFile()) return null;
-  } catch (error) {
-    return null;
-  }
-  // FLUX 2 Klein is made for 4 steps, FLUX 3 Klein for 8: a file named after neither gets 8,
-  // enough for most, and its name can say otherwise: "my-model-20steps.gguf"
-  // Ideogram is drawn with the bigger Qwen3-VL-8B encoder, not the 4B one the rest share, and
-  // made for 12 steps in 4.6 (20 in Ideogram 4, the engine's own default)
-  const ideogram = /ideogram/i.test(name);
-  const steps = /klein[-_. ]?2|flux[-_. ]?2/i.test(name)
-    ? 4
-    : Number((name.match(/(\d+)[-_. ]?steps?/i) || [])[1]) || (ideogram ? (/4[._-]?6/i.test(name) ? 12 : 20) : 8);
-  return { id: name, diffusion: null, llm: ideogram ? "qwen3vl8b" : "qwen3vl", vae: "vae", steps, custom: file };
-};
+// A model the app downloads: its diffusion model, text encoder, VAE and steps. Null for
+// anything else — the folder is the app's to fill, not a place to put models by hand
+const modelSpec = (model) => { root(); return MODELS[model] ? Object.assign({ id: model }, MODELS[model]) : null; };
 const startServer = async (model) => {
   if (server && server.model === model && server.proc.exitCode === null) return server.ready;
   stopServer();
@@ -541,7 +605,7 @@ const startServer = async (model) => {
   const one = modelSpec(model);
   if (!one) throw new LocalError("notinstalled");
   const port = await freePort();
-  const diffusion = one.custom || filePath(one.diffusion);
+  const diffusion = filePath(one.diffusion);
   const args = ["--diffusion-model", diffusion, "--llm", filePath(one.llm), "--vae", filePath(one.vae), "--listen-ip", "127.0.0.1", "--listen-port", String(port)];
   const proc = spawn(path.join(engineDir(), engine.server), args, { cwd: engineDir(), windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
   // An engine that can't start at all (missing, blocked by an antivirus) says so at once
@@ -588,6 +652,7 @@ const fillFrom = async ({ model, image, mask, prompt, width, height }, signal, o
   // Cancelled while the model was loading
   if (signal && signal.aborted) throw new LocalError("cancelled");
   const source = Buffer.from(image).toString("base64");
+  const spec = modelSpec(model) || { steps: 8 };
   const body = {
     prompt: String(prompt || "").slice(0, 4000),
     width: Math.max(64, Math.round(width / 16) * 16),
@@ -597,7 +662,7 @@ const fillFrom = async ({ model, image, mask, prompt, width, height }, signal, o
     init_image: source,
     mask_image: Buffer.from(mask).toString("base64"),
     ref_images: [source],
-    sample_params: { sample_method: "euler", sample_steps: (modelSpec(model) || MODELS[model] || { steps: 8 }).steps, guidance: { txt_cfg: 1, img_cfg: 1 } },
+    sample_params: { sample_method: "euler", sample_steps: spec.steps, guidance: { txt_cfg: spec.cfg || 1, img_cfg: 1 } },
     // The cheapest preview: it only says which step the drawing is at
     preview: "proj",
     preview_interval: 1,
@@ -628,9 +693,7 @@ const drawAgain = (error) => error instanceof LocalError && error.kind === "blan
 const generate = ({ model, image, mask, prompt, width, height }, signal, onProgress) => {
   const run = drawing.then(async () => {
     clearTimeout(idleTimer);
-    // A model put in the folder by hand brings its weights: what it shares is what is checked
-    const spec = modelSpec(model);
-    if (!(spec && (spec.custom ? installedCustom(spec) : installed(model)))) throw new LocalError("notinstalled");
+    if (!installed(model)) throw new LocalError("notinstalled");
     if (signal && signal.aborted) throw new LocalError("cancelled");
     const asked = { model, image, mask, prompt, width, height };
     try {
@@ -671,6 +734,7 @@ const setFolder = async (folder) => {
     if (next === root()) return status();
     stopServer();
     chosen = next;
+    hydrated = false;
     // mkdir(file) once sat here and made a directory where the settings belong: every write
     // after it failed, and the folder was forgotten at the next start. The file is made whole.
     await writeChoice(next);
@@ -717,7 +781,7 @@ const filesIn = (folder) => {
     }
   };
   look(path.join(folder, "models")).forEach((entry) => {
-    if (entry.isFile()) out.push({ from: path.join(folder, "models", entry.name), to: path.join(root(), "models", entry.name) });
+    if (entry.isFile() && entry.name !== "live.json") out.push({ from: path.join(folder, "models", entry.name), to: path.join(root(), "models", entry.name) });
   });
   look(path.join(folder, "engine")).forEach((entry) => {
     if (entry.isFile()) out.push({ from: path.join(folder, "engine", entry.name), to: path.join(engineDir(), entry.name) });
@@ -757,6 +821,19 @@ const migrateNow = async (from, onProgress) => {
       throw new LocalError("other", `A file could not be copied: ${path.basename(one.from)}`);
     }
   }
+  // Merge catalogs instead of overwriting the destination's installed-model registry.
+  try {
+    const previous = JSON.parse(await fs.promises.readFile(path.join(from, "models", "live.json"), "utf8"));
+    root();
+    if (Array.isArray(previous)) {
+      for (const entry of previous) {
+        if (!liveEntries.has(entry.id)) { try { adoptLive(entry); } catch (_) {} }
+      }
+      await persistLive();
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw new LocalError("other", "The model catalog could not be copied.");
+  }
   return status();
 };
 // Copies wait for downloads and each other, as the downloads do: a half-copied file must not be
@@ -768,7 +845,7 @@ const migrate = (from, onProgress) => {
 };
 
 module.exports = {
-  status, install, remove, generate, stopServer, folder: root, setFolder, freeSpace, usedFolders, migrate, settingsFile, LocalError,
+  status, catalog, install, remove, generate, stopServer, folder: root, setFolder, freeSpace, usedFolders, migrate, settingsFile, LocalError,
   // The parts a test can run without an engine, a window or a graphics card
-  test: { blankPicture, savedFolder, hasChoice, adopted, writeChoice, settingsFile, foundModels, modelSpec, remember: (folder) => { chosen = folder; } },
+  test: { blankPicture, savedFolder, hasChoice, adopted, writeChoice, settingsFile, modelSpec, remember: (folder) => { chosen = folder; hydrated = false; } },
 };

@@ -439,13 +439,13 @@ test("Generate goes to the model again when a plain, white area is selected afte
 test("the local model settings say where the models go and open that folder", async () => {
   const localAI = read("desktop/src/local-ai.js");
   assert.ok(localAI.includes("folder: root(),"), "the status carries the folder");
-  assert.ok(localAI.includes('const root = () => savedFolder() || process.env.TYPER_LOCAL_AI_DIR || path.join(app.getPath("userData"), "local-ai");'), "a picked folder wins over the environment's and the app's own");
+  assert.ok(localAI.includes('return savedFolder() || process.env.TYPER_LOCAL_AI_DIR || path.join(app.getPath("userData"), "local-ai");'), "a picked folder wins over the environment's and the app's own");
   assert.ok(localAI.includes('const settingsFile = () => path.join(app.getPath("userData"), "local-ai.json");'), "the choice is kept in the app's settings");
   assert.ok(localAI.includes("const setFolder = async (folder) =>") && localAI.includes("if (next && !path.isAbsolute(next))"), "a folder can be chosen, and must be a full path");
   assert.ok(localAI.includes("const freeSpace = () =>") && localAI.includes("fs.statfs("), "the room left on that drive is read");
   assert.ok(localAI.includes("const migrateNow = async (from, onProgress) =>") && localAI.includes("const migrate = (from, onProgress) => {"), "models in an older folder can be copied over");
   // The server runs from the folder, and the models are read from it: both go by root()
-  assert.ok(localAI.includes("const diffusion = one.custom || filePath(one.diffusion);"), "the engine runs the models where they now are, and a file put there by hand as it is");
+  assert.ok(localAI.includes("const diffusion = filePath(one.diffusion);"), "the engine runs the models the app downloads, from the folder");
   assert.ok(localAI.includes('const args = ["--diffusion-model", diffusion,'), "that file is what the engine is started with");
   assert.ok(localAI.includes("const pidPath = () => path.join(root(), \"server.pid\");"), "the server's pid is kept with them");
   const main = read("desktop/src/main.js");
@@ -487,15 +487,20 @@ test("the local model settings say where the models go and open that folder", as
   assert.ok(app.includes('T("Default Folder")') && app.includes('T("Copy Them")'), "the app's own folder can come back, and models left behind can be copied");
 });
 
-test("a model put in the models folder by hand draws, with its own steps", async () => {
+test("the models the app downloads are the only models, and one draws at the sizes it was made for", async () => {
   const source = read("web/generative.js");
   const drawn = [];
   const window = { localStorage: { getItem: () => null, setItem: () => {} }, dispatchEvent: () => {}, TypeRDesktop: { localAI: {
     onProgress: () => {},
     status: async () => ({
       available: true,
-      models: { "flux2-klein-4b": { installed: true, size: 6e9, download: 0 } },
-      custom: [{ name: "my-model-20steps.gguf", size: 5e9, steps: 20, ready: true, download: 0 }],
+      models: {
+        "flux2-klein-4b": { installed: true, size: 6e9, download: 0 },
+        "flux3-klein": { installed: false, size: 6.4e9, download: 6.4e9 },
+        "ideogram-4.6": { installed: false, size: 15.5e9, download: 15.5e9 },
+        "z-image-turbo": { installed: false, size: 6.7e9, download: 6.7e9 },
+        "qwen-image": { installed: false, size: 18e9, download: 18e9 },
+      },
     }),
     install: async () => ({ ok: true, value: {} }),
     generate: async (id, job) => { drawn.push(job); return { ok: true, value: new Uint8Array([1]) }; },
@@ -514,41 +519,43 @@ test("a model put in the models folder by hand draws, with its own steps", async
   };
   vm.runInNewContext(source, context);
   const Gen = window.TypeRGenerative;
-  const settings = { service: "local", models: { local: "my-model-20steps.gguf" }, custom: {}, keys: {} };
-  // It is listed under its file's name, as the app found it
+  const settings = { service: "local", models: { local: "flux2-klein-4b" }, custom: {}, keys: {} };
+  // The list is the catalog's: LaMa in the browser, the three the engine runs
   await Gen.localStatus();
-  assert.deepEqual(Object.assign([], Gen.modelsOf(settings, "local").map(([id]) => id)), ["lama-manga", "flux2-klein-4b", "flux3-klein", "my-model-20steps.gguf"]);
-  assert.equal(Gen.modelOf(settings), "my-model-20steps.gguf");
+  assert.deepEqual(Object.assign([], Gen.modelsOf(settings, "local").map(([id]) => id)), ["lama-manga", "flux2-klein-4b", "flux3-klein", "ideogram-4.6", "z-image-turbo", "qwen-image"]);
+  assert.equal(Gen.modelOf(settings), "flux2-klein-4b");
   // It takes a prompt, at FLUX's sizes, and is drawn by the app, not by LaMa in the browser
   assert.equal(Gen.takesPrompt(settings), true);
   assert.equal(Gen.fixedSize(settings), 0);
   assert.equal(Gen.longestFor(settings), 768);
-  assert.equal(Gen.isFluxLike("my-model-20steps.gguf"), true);
-  assert.equal(Gen.isFluxLike("lama-manga"), false);
+  assert.equal(Gen.isFluxLike("flux2-klein-4b"), true);
+  assert.equal(Gen.isFluxLike("ideogram-4.6"), true, "Ideogram is drawn by the engine too");
+  assert.equal(Gen.isFluxLike("z-image-turbo"), true, "Z-Image is drawn by the engine too");
+  assert.equal(Gen.isFluxLike("qwen-image"), true, "and so is Qwen Image");
+  assert.equal(Gen.isFluxLike("lama-manga"), false, "LaMa draws in the browser");
+  assert.equal(Gen.isFluxLike("my-model-20steps.gguf"), false, "a file put in the folder by hand is not a model");
   assert.equal(await Gen.localDownload(settings), 0, "its own weights are here");
   // A small selection: sent as it is, in steps of 16 pixels
   const canvas = Object.assign(makeCanvas(), { width: 200, height: 100 });
   const picture = await Gen.generate({ settings, prompt: "a cat", canvas, mask: null, signal: null });
   assert.equal(drawn.length, 1, "the app drew it");
-  assert.equal(drawn[0].model, "my-model-20steps.gguf", "by its file's name");
+  assert.equal(drawn[0].model, "flux2-klein-4b");
   assert.deepEqual([drawn[0].width, drawn[0].height], [208, 96], "at the size of the selection, rounded to the model's step of 16");
   assert.equal(picture.width, 1);
-  // The settings list every found model, with what it is
   const app = read("web/app.js");
-  // The settings: a found model has its own line, with its size, its steps and a Download for
-  // the shared files; the two models the app downloads keep theirs
+  // The settings: the downloaded models keep their size, Download and Remove, and the window
+  // is the way to get one — there is no line for a model found in the folder anymore
   const price = app.slice(app.indexOf("const showPrice = () => {"), app.indexOf("// A list built again while the models' state is read"));
-  assert.ok(price.includes("const named = modelName({ custom, service }, model);"), "a found model is named as the file is");
-  assert.ok(price.includes("was found in the models folder"), "and the settings say where it came from");
   const builtIn = app.slice(app.indexOf("const builtIn = Boolean("), app.indexOf("} else if (!one) price.textContent"));
   assert.ok(builtIn.includes("installed") && builtIn.includes("Download"), "the downloaded models keep their download and removal");
-  const found = app.slice(app.indexOf("} else if (found && one && one.free) {"), app.indexOf("} else if (one && one.free) {"));
-  assert.ok(found.includes('T("Ready: {steps} steps.")') && found.includes("Gen.localInstall(model"), "a found model says its steps, or offers what it needs");
-  assert.ok(app.includes("const builtIn = Boolean(Gen.SERVICES[service].models.some(([id]) => id === model)) && Gen.isFluxLike(model);"), "the models the app runs are told apart from a found one, and from LaMa in the browser");
-  assert.ok(app.includes("const found = Gen.isLocal(service) && !builtIn && Gen.isFluxLike(model) ? [model, model] : null;"), "a found model has its own line in the settings");
-  assert.ok(app.includes('T("Free, on this computer: {model} was found in the models folder.'), "and says where it came from");
-  assert.ok(app.includes('T("Ready: {steps} steps.")'), "and how many steps it draws with");
-  assert.ok(app.includes('const found = (now.custom || []).map((one) => one.name);'), "the list of models takes a file put in the folder while it is open");
+  assert.ok(app.includes("const builtIn = Boolean(Gen.SERVICES[service].models.some(([id]) => id === model)) && Gen.isFluxLike(model);"), "the models the app runs are told apart from LaMa in the browser");
+  assert.ok(!price.includes("was found in the models folder"), "no line for a model found in the folder");
+  assert.ok(!app.includes("const found = Gen.isLocal(service) && !builtIn"), "nothing to tell apart but the catalog");
+  assert.ok(app.includes('modelsButton.textContent = T("Models…")'), "the button that opens the window");
+  assert.ok(app.includes('T("Models for this computer")'), "the window with every model this computer can draw");
+  assert.ok(app.includes("await Gen.localLoad(progress(state, id), stop.signal)"), "the window downloads LaMa Manga too");
+  assert.ok(app.includes("await Gen.localInstall(id, progress(state, id), stop.signal)"), "and the engine's models through the same install");
+  assert.ok(app.includes("await Gen.localRemove(id)"), "and takes an installed one away");
   const onboarding = read("web/onboarding.js");
-  assert.ok(onboarding.includes("const found = now && (now.custom || []).find((one) => one.name === model);"), "the setup assistant knows it too");
+  assert.ok(!onboarding.includes("now.custom"), "the setup assistant does not look for hand-placed files");
 });

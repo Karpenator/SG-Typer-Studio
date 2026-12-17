@@ -492,6 +492,7 @@ const localJob = async (event, id, run) => {
   }
 };
 ipcMain.handle("local-ai-status", (event) => (fromPage(event) ? localAI.status() : null));
+ipcMain.handle("local-ai-catalog", (event) => (fromPage(event) ? localAI.catalog() : null));
 ipcMain.handle("local-ai-install", (event, id, model) => localJob(event, id, (signal, tell) => localAI.install(String(model), signal, tell)));
 ipcMain.handle("local-ai-remove", (event, model) => (fromPage(event) ? localAI.remove(String(model)) : null));
 // The settings show where the models go and open that folder: a user moving them to another disk

@@ -415,17 +415,9 @@
             about.textContent = "";
             Gen.localStatus().catch(() => null).then((now) => {
               if (mine !== turn) return;
-              // A model put in the folder by hand brings its own weights: only the files it
-              // shares with the others are downloaded
-              const found = now && (now.custom || []).find((one) => one.name === model);
-              const here = found || (now && now.models && now.models[model]);
+              const here = now && now.models && now.models[model];
               if (now && !now.available) about.textContent = setup.cantRunText(now, name);
-              else if (found) {
-                about.textContent = fill(T("{model}, without a key: found in the models folder. It draws with the same text encoder and VAE as the others, with its own weights."), { model: name });
-                if (found.ready) about.textContent += ` ${fill(T("Ready: {steps} steps."), { steps: found.steps })}`;
-                else about.textContent += ` ${fill(T("The text encoder and the VAE it shares need {size} more."), { size: setup.sizeText(found.download) })}`;
-                about.textContent += ` ${T("It needs a powerful Windows PC: at least 16 GB of memory and a good graphics card. A fill then takes about a minute; without one, much longer.")}`;
-              } else {
+              else {
                 about.textContent = fill(T("{model}, without a key. It downloads once ({size}) the first time it's used, then works offline. It follows your prompt if you write one; without one, it takes the text out."), { model: name, size: setup.sizeText(here ? (here.installed ? here.size : here.download) : 6e9) });
                 if (here && here.installed) about.textContent += ` ${T("Already downloaded on this device.")}`;
                 about.textContent += ` ${T("It needs a powerful Windows PC: at least 16 GB of memory and a good graphics card. A fill then takes about a minute; without one, much longer.")}`;
@@ -445,9 +437,8 @@
             Promise.all([Gen.localStatus().catch(() => null), Gen.localReady().catch(() => false)]).then(([now, lama]) => {
               Array.from(select.options).forEach((option) => {
                 const flux = Gen.isFluxLike(option.value);
-                const found = flux && now && (now.custom || []).find((one) => one.name === option.value);
-                const here = found || (flux ? now && now.models && now.models[option.value] : { size: Gen.LAMA_SIZE, installed: lama });
-                if (here && here.size) option.textContent += ` · ${setup.sizeText(here.size)}${here.ready || here.installed ? ` · ${T("Downloaded")}` : ""}`;
+                const here = flux ? now && now.models && now.models[option.value] : { size: Gen.LAMA_SIZE, installed: lama };
+                if (here && here.size) option.textContent += ` · ${setup.sizeText(here.size)}${here.installed ? ` · ${T("Downloaded")}` : ""}`;
               });
             });
             select.addEventListener("change", () => {

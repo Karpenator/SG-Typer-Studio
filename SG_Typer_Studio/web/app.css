@@ -1070,6 +1070,8 @@ input[type="range"].color-panel__hue:hover::-moz-range-thumb, input[type="range"
 .gensettings__models li { display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; background: var(--ui-dark); border-radius: 5px; }
 .gensettings__models span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .gensettings__models small { color: var(--muted); }
+/* The models' window scrolls: the catalog is longer than a dialog */
+.modal__body .gensettings__models { max-height: min(46vh, 340px) !important; overflow-y: auto; }
 .gensettings__local { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .gensettings__path { padding: 1px 5px; border-radius: 4px; background: var(--ui-dark); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
 .gensettings__folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; margin-top: 4px; }

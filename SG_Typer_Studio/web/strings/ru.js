@@ -1,6 +1,11 @@
 // SG Typer Studio interface in this language, by its English wording.
 window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
   ru: {
+    "model weights; dependencies may add more": "веса модели; зависимости занимают дополнительное место",
+    "Searching Hugging Face for compatible models…": "Ищем совместимые модели на Hugging Face…",
+    "Hugging Face catalog": "Каталог Hugging Face",
+    "No compatible models found on Hugging Face.": "Совместимые модели на Hugging Face не найдены.",
+    "Could not load the Hugging Face catalog. Check your connection.": "Не удалось загрузить каталог Hugging Face. Проверьте подключение.",
     "Drag to move. Arrows: 1 px, Shift: 10 px. Double-click: edit the text.": "Тяните, чтобы переместить. Стрелки: 1 px, Shift: 10 px. Двойной щелчок: править текст.",
     "Drag. Shift: a square. Alt: from the centre. Shift before: add, Alt before: subtract.": "Тяните. Shift: квадрат. Alt: от центра. Shift заранее: добавить, Alt заранее: вычесть.",
     "Drag. Shift: a circle. Alt: from the centre. Shift before: add, Alt before: subtract.": "Тяните. Shift: круг. Alt: от центра. Shift заранее: добавить, Alt заранее: вычесть.",
@@ -1162,14 +1167,13 @@ window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
     "Hue/Saturation": "Цветовой тон/Насыщенность",
     "Brightness": "Яркость",
     "Contrast": "Контраст",
-    "Free, on this computer: {model} was found in the models folder. It draws with the same text encoder and VAE as the others, and with its own weights.": "Бесплатно, на этом компьютере: {model} найдена в папке моделей. Она рисует тем же текстовым энкодером и VAE, что и остальные, но своими весами.",
-    "Ready: {steps} steps.": "Готова: {steps} шагов.",
-    "The text encoder and the VAE it shares need {size} more: ": "Текстовому энкодеру и общему VAE нужно ещё {size}: ",
+    "Models…": "Модели…",
+    "Models for this computer": "Модели для этого компьютера",
+    "Downloaded from Hugging Face with one press, checked, and kept in the models' folder. A file put in the folder by hand is not used.": "Скачиваются с Hugging Face одним нажатием, проверяются и хранятся в папке моделей. Файл, положенный в папку вручную, не используется.",
     "Found in an earlier profile, with its models: they need no downloading again.": "Найдена в прежнем профиле вместе с моделями: заново скачивать их не нужно.",
     "Free, on this computer: {model} redraws the selection from what surrounds it, and follows your prompt if you write one. About a minute per fill with a good graphics card, much longer without one.": "Бесплатно, на этом компьютере: {model} перерисовывает выделение по окружению и следует вашему описанию, если оно есть. Около минуты на заливку с хорошей видеокартой и намного дольше без неё.",
     "{model} drew an empty picture, even after the engine started again. Try the area once more, or a smaller one.": "{model} нарисовала пустую картинку даже после перезапуска движка. Попробуйте ещё раз или возьмите область поменьше.",
-    "{model}, without a key: found in the models folder. It draws with the same text encoder and VAE as the others, with its own weights.": "{model} — без ключа: найдена в папке моделей. Она рисует тем же текстовым энкодером и VAE, что и остальные, но своими весами.",
-    "The text encoder and the VAE it shares need {size} more.": "Текстовому энкодеру и общему VAE нужно ещё {size}.",
+
     "It needs a powerful Windows PC: at least 16 GB of memory and a good graphics card. A fill then takes about a minute; without one, much longer.": "Нужен мощный ПК с Windows: не меньше 16 ГБ памяти и хорошая видеокарта. Одна заливка тогда занимает около минуты, без неё — намного дольше.",
   },
 });

@@ -188,7 +188,22 @@ const run = async ({ image, mask }) => {
 };
 
 self.onmessage = (event) => {
-  const { id, image, mask } = event.data || {};
+  const { id, image, mask, load: wantLoad } = event.data || {};
+  // The window's "Download": fetch and check the files now, with the same progress a fill gives
+  if (wantLoad) {
+    const job = queue.then(async () => {
+      progressOf = (progress) => self.postMessage({ id, progress });
+      try {
+        await load();
+        self.postMessage({ id, loaded: true });
+      } catch (error) {
+        console.warn("SG Typer Studio: LaMa Manga download failed", error);
+        self.postMessage({ id, error: { kind: (error && error.kind) || "other", message: String((error && error.message) || error) } });
+      }
+    });
+    queue = job.catch(() => {});
+    return;
+  }
   if (!image || !mask) return;
   const job = queue.then(async () => {
     progressOf = (progress) => self.postMessage({ id, progress });
