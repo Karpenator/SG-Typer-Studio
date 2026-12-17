@@ -4525,10 +4525,28 @@
       const engineModel = Gen.SERVICES.local.models.find(([id]) => id !== "lama-manga");
       const now = await Gen.localStatus().catch(() => null);
       if (now && !now.available && engineModel) body.append(hint(cantRunText(now, engineModel[1])));
+      const controls = document.createElement("div");
+      controls.className = "model-catalog__controls";
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = T("Search models or authors…");
+      search.setAttribute("aria-label", T("Search models or authors…"));
+      search.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+      const sort = document.createElement("select");
+      sort.setAttribute("aria-label", T("Sort models by"));
+      [["name", "Model name"], ["author", "Author"], ["size", "Size"]].forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = T(label);
+        sort.appendChild(option);
+      });
+      controls.append(search, sort);
+      body.append(controls);
       const list = document.createElement("ul");
       list.className = "gensettings__models";
       body.append(list);
       let catalog = [];
+      const active = new Map();
       let catalogState = T("Searching Hugging Face for compatible models…");
       const named = (id) => {
         const one = Gen.SERVICES.local.models.find(([key]) => key === id);
@@ -4536,8 +4554,10 @@
         return one ? one[1] : live ? live.name : id;
       };
       const progress = (state, id) => (step) => {
-        if (step.phase === "download" && step.total && list.isConnected) {
-          state.textContent = fill(T("Downloading {model}: {percent}%"), { model: named(id), percent: Math.floor(step.loaded / step.total * 100) });
+        if (step.phase === "download" && step.total) {
+          const text = fill(T("Downloading {model}: {percent}%"), { model: named(id), percent: Math.floor(step.loaded / step.total * 100) });
+          active.set(id, text);
+          list.querySelectorAll("small").forEach((item) => { if (item.dataset.model === id) item.textContent = text; });
         }
       };
       const failed = (state, error) => {
@@ -4552,15 +4572,11 @@
         if (mine !== turn || closed) return;
         list.textContent = "";
         const live = [...(fresh && fresh.live || []), ...catalog].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
-        const rows = Gen.SERVICES.local.models.map(([id]) => ({ id })).concat(live);
-        for (const entry of rows) {
+        const authors = { "lama-manga": "mayocream", "flux2-klein-4b": "unsloth", "flux3-klein": "leejet", "ideogram-4.6": "leejet", "z-image-turbo": "leejet", "z-image-base": "unsloth", "qwen-image": "QuantStack", "anima-preview": "Bedovyy", "anima-turbo-1.0": "Abiray", "flux2-klein-base-4b": "leejet", "flux3-klein-base": "leejet", "qwen-image-edit": "QuantStack", "qwen-image-edit-2509": "QuantStack", "qwen-image-edit-2511": "unsloth", "flux2-klein-9b": "leejet" };
+        const rows = Gen.SERVICES.local.models.map(([id, name]) => ({ id, name, author: authors[id] || "", size: id === "lama-manga" ? Gen.LAMA_SIZE : fresh?.models?.[id]?.weights || 0 })).concat(live.map((entry) => ({ ...entry, author: (entry.repo || entry.id.slice(3)).split("/")[0], modelName: entry.file || entry.name })));
+        const filtered = Gen.catalogView(rows, search.value, sort.value);
+        for (const entry of filtered) {
           const { id } = entry;
-          if (id.startsWith("hf:") && !list.querySelector(".catalog-heading")) {
-            const heading = document.createElement("li");
-            heading.className = "catalog-heading";
-            heading.textContent = T("Hugging Face catalog");
-            list.appendChild(heading);
-          }
           const row = document.createElement("li");
           const name = document.createElement("span");
           name.textContent = entry.name || named(id);
@@ -4572,7 +4588,13 @@
           action.className = "btn btn--small";
           row.append(name, state, action);
           list.appendChild(row);
-          const done = () => { show(); showModels(); };
+          const done = () => { active.delete(id); show(); showModels(); };
+          if (active.has(id)) {
+            state.textContent = active.get(id);
+            action.textContent = T("Download");
+            action.disabled = true;
+            continue;
+          }
           if (id === "lama-manga") {
             if (lama) {
               state.textContent = `${sizeText(Gen.LAMA_SIZE)} · ${T("Downloaded")}`;
@@ -4583,11 +4605,14 @@
             action.textContent = T("Download");
             action.addEventListener("click", async () => {
               action.disabled = true;
+              active.set(id, T("Downloading…"));
               try {
                 await Gen.localLoad(progress(state, id), stop.signal);
               } catch (error) {
+                active.delete(id);
                 failed(state, error);
                 action.disabled = false;
+                if (!state.isConnected && !closed) show();
                 return;
               }
               if (list.isConnected) done();
@@ -4612,16 +4637,24 @@
             action.textContent = T("Download");
             action.addEventListener("click", async () => {
               action.disabled = true;
+              active.set(id, T("Downloading…"));
               try {
                 await Gen.localInstall(id, progress(state, id), stop.signal);
               } catch (error) {
+                active.delete(id);
                 failed(state, error);
                 action.disabled = false;
+                if (!state.isConnected && !closed) show();
                 return;
               }
               if (list.isConnected) done();
             });
           }
+        }
+        if (!filtered.length && !catalogState) {
+          const message = document.createElement("li");
+          message.textContent = T("No matching models.");
+          list.appendChild(message);
         }
         if (catalogState) {
           const message = document.createElement("li");
@@ -4629,6 +4662,8 @@
           list.appendChild(message);
         }
       };
+      search.addEventListener("input", show);
+      sort.addEventListener("change", show);
       await show();
       Gen.localCatalog().then((items) => {
         catalog = Array.isArray(items) ? items : [];

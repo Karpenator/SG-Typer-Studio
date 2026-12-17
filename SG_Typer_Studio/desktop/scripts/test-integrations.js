@@ -445,8 +445,8 @@ test("the local model settings say where the models go and open that folder", as
   assert.ok(localAI.includes("const freeSpace = () =>") && localAI.includes("fs.statfs("), "the room left on that drive is read");
   assert.ok(localAI.includes("const migrateNow = async (from, onProgress) =>") && localAI.includes("const migrate = (from, onProgress) => {"), "models in an older folder can be copied over");
   // The server runs from the folder, and the models are read from it: both go by root()
-  assert.ok(localAI.includes("const diffusion = filePath(one.diffusion);"), "the engine runs the models the app downloads, from the folder");
-  assert.ok(localAI.includes('const args = ["--diffusion-model", diffusion,'), "that file is what the engine is started with");
+  assert.ok(localAI.includes('"--diffusion-model", filePath(one.diffusion)'), "the engine runs the downloaded file from the folder");
+  assert.ok(localAI.includes("const args = serverArgs(one, port);"), "the engine receives the built model arguments");
   assert.ok(localAI.includes("const pidPath = () => path.join(root(), \"server.pid\");"), "the server's pid is kept with them");
   const main = read("desktop/src/main.js");
   assert.ok(main.includes('ipcMain.handle("local-ai-folder"') && main.includes('ipcMain.handle("local-ai-show"'), "the app answers with the path and opens it");
@@ -519,10 +519,16 @@ test("the models the app downloads are the only models, and one draws at the siz
   };
   vm.runInNewContext(source, context);
   const Gen = window.TypeRGenerative;
+  const rows = [{ id: "1", name: "Zeta", author: "Alice", size: 100 }, { id: "2", name: "Alpha", author: "Bob", size: 20 }];
+  assert.deepEqual(Array.from(Gen.catalogView(rows, "", "name"), (row) => row.id), ["2", "1"]);
+  assert.deepEqual(Array.from(Gen.catalogView(rows, "", "author"), (row) => row.id), ["1", "2"]);
+  assert.deepEqual(Array.from(Gen.catalogView(rows, "", "size"), (row) => row.id), ["2", "1"]);
+  assert.deepEqual(Array.from(Gen.catalogView(rows, "ALICE", "name"), (row) => row.id), ["1"]);
+  assert.equal(Gen.catalogView(rows, "missing", "name").length, 0);
   const settings = { service: "local", models: { local: "flux2-klein-4b" }, custom: {}, keys: {} };
   // The list is the catalog's: LaMa in the browser, the three the engine runs
   await Gen.localStatus();
-  assert.deepEqual(Object.assign([], Gen.modelsOf(settings, "local").map(([id]) => id)), ["lama-manga", "flux2-klein-4b", "flux3-klein", "ideogram-4.6", "z-image-turbo", "qwen-image"]);
+  assert.deepEqual(Object.assign([], Gen.modelsOf(settings, "local").map(([id]) => id)), ["lama-manga", "flux2-klein-4b", "flux3-klein", "ideogram-4.6", "z-image-turbo", "qwen-image", "z-image-base", "anima-preview", "flux2-klein-base-4b", "flux3-klein-base", "anima-turbo-1.0", "qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511", "flux2-klein-9b"]);
   assert.equal(Gen.modelOf(settings), "flux2-klein-4b");
   // It takes a prompt, at FLUX's sizes, and is drawn by the app, not by LaMa in the browser
   assert.equal(Gen.takesPrompt(settings), true);
@@ -570,4 +576,8 @@ test("the models window is wide, resizable at every edge, and keeps buttons visi
   assert.ok(css.includes('.modal.modal--models { box-sizing: border-box; width: min(920px'));
   assert.ok(css.includes('.modal--models .modal__body .gensettings__models { flex: 1; min-width: 0; min-height: 0; max-height: none !important; overflow-x: hidden; overflow-y: auto;'));
   assert.ok(css.includes('.modal--models .gensettings__models button { flex: none; }'));
+  assert.ok(app.includes('search.addEventListener("input", show)'));
+  assert.ok(app.includes('sort.addEventListener("change", show)'));
+  assert.ok(app.includes('Gen.catalogView(rows, search.value, sort.value)'));
+  assert.ok(app.includes('active.set(id, text)'), "searching or sorting retains download progress");
 });

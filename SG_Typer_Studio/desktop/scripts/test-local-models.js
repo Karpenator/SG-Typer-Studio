@@ -172,7 +172,7 @@ test("the catalog's models are the app's, and a file put in the folder by hand i
   await app.setFolder(folder);
   // The list is the app's to fill: the models the window downloads, by the names it knows
   const listed = app.status().models;
-  assert.deepEqual(Object.keys(listed).sort(), ["flux2-klein-4b", "flux3-klein", "ideogram-4.6", "qwen-image", "z-image-turbo"], "the catalog's engine models");
+  assert.deepEqual(Object.keys(listed).sort(), ["anima-preview", "anima-turbo-1.0", "flux2-klein-4b", "flux2-klein-9b", "flux2-klein-base-4b", "flux3-klein", "flux3-klein-base", "ideogram-4.6", "qwen-image", "qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511", "z-image-base", "z-image-turbo"], "the catalog's engine models");
   assert.equal(app.status().custom, undefined, "the folder is not where models come from");
   assert.equal(app.test.modelSpec("flux2-klein-4b").steps, 4, "FLUX 2 Klein is made for 4 steps");
   assert.equal(app.test.modelSpec("flux3-klein").llm, "qwen3vl", "FLUX 3 Klein draws with the 4B encoder");
@@ -242,7 +242,12 @@ test("live catalog filters gated repos, unsafe files and duplicate pinned weight
   const request = async (url) => {
     const u = new URL(url);
     let data = [];
-    if (u.pathname === "/api/models" && u.searchParams.get("search") === "Z-Image-Turbo-GGUF") data = [{ id: "test/Z-Image-Turbo-GGUF" }, { id: "locked/Z-Image-Turbo-GGUF" }, { id: "test/Z-Image-Turbo-Edit-GGUF" }];
+    if (u.pathname === "/api/models" && u.searchParams.get("search") === "Z-Image-Turbo") data = [{ id: "test/Z-Image-Turbo-GGUF" }, { id: "mirror/Z-Image-Turbo-SDCPP-GGUFS" }, { id: "locked/Z-Image-Turbo-GGUF" }, { id: "test/Z-Image-Turbo-Edit-GGUF" }];
+    else if (u.pathname === "/api/models" && u.searchParams.get("search") === "Ideogram-4.6") data = [{ id: "test/Ideogram-4.6-GGUF" }];
+    else if (u.pathname.includes("Ideogram-4.6-GGUF/tree/")) data = [
+      { path: "Ideogram-4.6-dev-Q3_K_L.gguf", size: 77, lfs: { oid: "d".repeat(64) } },
+      { path: "Ideogram-4.6-dev-lora-Q4_K_M.gguf", size: 77, lfs: { oid: "e".repeat(64) } },
+    ];
     else if (u.pathname.includes("/tree/")) data = [
       { path: "z-image-turbo-Q4_K_M.gguf", size: 42, lfs: { oid: "b".repeat(64) } },
       { path: "z-image-turbo-Q4_K.gguf", size: 42, lfs: { oid: "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd" } },
@@ -252,13 +257,152 @@ test("live catalog filters gated repos, unsafe files and duplicate pinned weight
     return { ok: true, json: async () => data };
   };
   const app = load(profile, request);
+  assert.equal(app.test.modelSpec("anima-preview").llm, "animaencoder");
+  assert.equal(app.test.modelSpec("anima-preview").cfg, 6);
+  assert.equal(app.test.modelSpec("z-image-base").cfg, 5);
+  const flux2 = app.test.modelSpec("flux2-klein-base-4b");
+  assert.equal(flux2.llm, "qwen3");
+  assert.equal(flux2.vae, "vae");
+  assert.equal(flux2.steps, 20);
+  assert.equal(app.test.sampleParams(flux2).scheduler, "flux2");
+  assert.equal(app.test.sampleParams(flux2).guidance.txt_cfg, 4);
+  const flux3 = app.test.modelSpec("flux3-klein-base");
+  assert.equal(flux3.llm, "qwen3vl");
+  assert.equal(flux3.vae, "vae");
+  assert.equal(app.test.sampleParams(flux3).guidance.txt_cfg, 3.5);
+  assert.equal(app.test.sampleParams(flux3).sample_steps, 20);
+  const turbo = app.test.modelSpec("anima-turbo-1.0");
+  assert.equal(turbo.llm, "animaencoder");
+  assert.equal(turbo.vae, "qwenimagevae");
+  assert.equal(app.test.sampleParams(turbo).guidance.txt_cfg, 1);
+  assert.equal(turbo.steps, 8);
   const rows = await app.catalog();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].id, "hf:test/Z-Image-Turbo-GGUF:z-image-turbo-Q4_K_M.gguf");
+  assert.equal(rows.length, 3);
+  assert.ok(rows.some((row) => row.id === "hf:test/Ideogram-4.6-GGUF:Ideogram-4.6-dev-Q3_K_L.gguf"));
+  assert.ok(rows.some((row) => row.id === "hf:mirror/Z-Image-Turbo-SDCPP-GGUFS:z-image-turbo-Q4_K_M.gguf"));
+  const picked = rows.find((row) => row.id === "hf:test/Z-Image-Turbo-GGUF:z-image-turbo-Q4_K_M.gguf");
+  assert.ok(picked);
   fs.mkdirSync(path.join(profile.userData, "local-ai", "models"), { recursive: true });
-  fs.writeFileSync(path.join(profile.userData, "local-ai", "models", "live.json"), JSON.stringify([rows[0], { ...rows[0], id: "hf:bad", file: "../evil.gguf" }]));
+  fs.writeFileSync(path.join(profile.userData, "local-ai", "models", "live.json"), JSON.stringify([picked, { ...picked, id: "hf:bad", file: "../evil.gguf" }]));
   const restarted = load(profile);
   assert.equal(restarted.status().live.length, 1);
-  assert.equal(restarted.test.modelSpec(rows[0].id).steps, 8);
+  assert.equal(restarted.test.modelSpec(picked.id).steps, 8);
   assert.equal(restarted.status().models["hf:bad"], undefined);
+});
+
+test("new base and turbo families discover matching quantizations with their own recipe", async (t) => {
+  const profile = fixture();
+  t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
+  const sha = "a".repeat(40);
+  const fixtures = {
+    "FLUX.2-klein-base-4B": ["leejet/FLUX.2-klein-base-4B-GGUF", "flux-2-klein-base-4b-Q8_0.gguf", "flux2-klein-base-4b"],
+    "flux-3-image-klein-base": ["leejet/flux-3-image-klein-base-GGUF", "flux3-image-klein-base-Q8_0.gguf", "flux3-klein-base"],
+    "Anima-turbo-v1.0-GGUF": ["Abiray/Anima-turbo-v1.0-GGUF", "anima-turbo-v1.0-Q8_0.gguf", "anima-turbo-1.0"],
+  };
+  const request = async (url) => {
+    const u = new URL(url);
+    let data = [];
+    if (u.pathname === "/api/models") {
+      const row = fixtures[u.searchParams.get("search")];
+      if (row) data = [{ id: row[0] }];
+    } else if (u.pathname.includes("/tree/")) {
+      const match = Object.values(fixtures).find(([repo]) => u.pathname.includes(repo));
+      if (match) data = [
+        { path: match[1], size: 42, lfs: { oid: "e".repeat(64) } },
+        { path: match[1].replace(".gguf", "-00001-of-00002.gguf"), size: 42, lfs: { oid: "f".repeat(64) } },
+      ];
+    } else data = { sha, gated: false };
+    return { ok: true, json: async () => data };
+  };
+  const app = load(profile, request);
+  const rows = await app.catalog();
+  assert.equal(rows.length, 3);
+  for (const [repo, file, family] of Object.values(fixtures)) {
+    assert.ok(rows.some((row) => row.id === `hf:${repo}:${file}` && row.family === family));
+  }
+  fs.mkdirSync(path.join(profile.userData, "local-ai", "models"), { recursive: true });
+  fs.writeFileSync(path.join(profile.userData, "local-ai", "models", "live.json"), JSON.stringify(rows));
+  const again = load(profile);
+  again.status();
+  for (const row of rows) {
+    const expected = again.test.modelSpec(row.family);
+    const actual = again.test.modelSpec(row.id);
+    assert.equal(actual.llm, expected.llm);
+    assert.equal(actual.vae, expected.vae);
+    assert.equal(actual.cfg, expected.cfg);
+    assert.equal(actual.scheduler, expected.scheduler);
+  }
+});
+
+test("image-editing recipes include vision weights and build reference-edit requests", (t) => {
+  const profile = fixture();
+  t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
+  const app = load(profile);
+  const picture = Buffer.from("picture"), mask = Buffer.from("mask");
+  for (const id of ["qwen-image-edit", "qwen-image-edit-2509", "qwen-image-edit-2511"]) {
+    const spec = app.test.modelSpec(id);
+    assert.equal(spec.llm, "qwen25vl");
+    assert.equal(spec.vision, "qwen25vision");
+    assert.equal(spec.vae, "qwenimagevae");
+    assert.ok(Array.from(app.test.filesOf(id)).includes("qwen25vision"));
+    assert.ok(app.status().models[id].size >= 12204309024 + 4683072512 + 853119712 + 253806246);
+    const args = Array.from(app.test.serverArgs(spec, 9000));
+    assert.ok(args.includes("--llm_vision"));
+    assert.ok(args[args.indexOf("--llm_vision") + 1].endsWith("Qwen2.5-VL-7B-Instruct.mmproj-Q8_0.gguf"));
+    assert.equal(args.includes("--model-args"), id === "qwen-image-edit-2511");
+    if (id.endsWith("2511")) assert.equal(args[args.indexOf("--model-args") + 1], "qwen_image_zero_cond_t=true");
+    const body = app.test.imageRequest(spec, { image: picture, mask, prompt: "edit", width: 512, height: 512 });
+    assert.equal(body.ref_images[0], picture.toString("base64"));
+    assert.equal(body.init_image, undefined);
+    assert.equal(body.mask_image, undefined);
+    assert.equal(body.sample_params.flow_shift, 3);
+    assert.equal(body.sample_params.guidance.txt_cfg, 2.5);
+  }
+  const flux = app.test.modelSpec("flux2-klein-9b");
+  assert.equal(flux.llm, "qwen38b");
+  assert.equal(flux.vae, "vae");
+  assert.equal(flux.referenceEdit, true);
+  assert.equal(app.test.sampleParams(flux).scheduler, "flux2");
+  const old = app.test.imageRequest(app.test.modelSpec("flux2-klein-4b"), { image: picture, mask, prompt: "edit", width: 512, height: 512 });
+  assert.equal(old.init_image, picture.toString("base64"));
+  assert.equal(old.mask_image, mask.toString("base64"));
+});
+
+test("live editing variants inherit vision, reference mode and their own model arguments", async (t) => {
+  const profile = fixture();
+  t.after(() => fs.rmSync(profile.root, { recursive: true, force: true }));
+  const variants = [
+    ["Qwen-Image-Edit-GGUF", "QuantStack/Qwen-Image-Edit-GGUF", "Qwen_Image_Edit-Q8_0.gguf", "qwen-image-edit"],
+    ["Qwen-Image-Edit-2509-GGUF", "QuantStack/Qwen-Image-Edit-2509-GGUF", "Qwen-Image-Edit-2509-Q8_0.gguf", "qwen-image-edit-2509"],
+    ["Qwen-Image-Edit-2511-GGUF", "unsloth/Qwen-Image-Edit-2511-GGUF", "qwen-image-edit-2511-Q8_0.gguf", "qwen-image-edit-2511"],
+    ["FLUX.2-klein-9B", "leejet/FLUX.2-klein-9B-GGUF", "flux-2-klein-9b-Q8_0.gguf", "flux2-klein-9b"],
+  ];
+  const request = async (url) => {
+    const u = new URL(url);
+    let data = [];
+    if (u.pathname === "/api/models") {
+      const match = variants.find(([search]) => search === u.searchParams.get("search"));
+      if (match) data = [{ id: match[1] }];
+    } else if (u.pathname.includes("/tree/")) {
+      const match = variants.find(([, repo]) => u.pathname.includes(repo));
+      if (match) data = [{ path: match[2], size: 42, lfs: { oid: "b".repeat(64) } }];
+    } else data = { sha: "a".repeat(40), gated: false };
+    return { ok: true, json: async () => data };
+  };
+  const rows = await load(profile, request).catalog();
+  assert.equal(rows.length, variants.length);
+  for (const [, repo, file, family] of variants) assert.ok(rows.some((row) => row.id === `hf:${repo}:${file}` && row.family === family));
+  fs.mkdirSync(path.join(profile.userData, "local-ai", "models"), { recursive: true });
+  fs.writeFileSync(path.join(profile.userData, "local-ai", "models", "live.json"), JSON.stringify(rows));
+  const app = load(profile);
+  app.status();
+  for (const row of rows) {
+    const spec = app.test.modelSpec(row.id);
+    assert.equal(spec.referenceEdit, true);
+    if (row.family.startsWith("qwen")) {
+      assert.equal(spec.vision, "qwen25vision");
+      assert.equal(app.test.sampleParams(spec).flow_shift, 3);
+      assert.equal(Boolean(spec.modelArgs), row.family.endsWith("2511"));
+    }
+  }
 });

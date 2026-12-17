@@ -1,6 +1,13 @@
 // SG Typer Studio interface in this language, by its English wording.
 window.TYPER_WEB_STRINGS = Object.assign(window.TYPER_WEB_STRINGS || {}, {
   ru: {
+    "Search models or authors…": "Поиск модели или автора…",
+    "Sort models by": "Сортировка моделей",
+    "Model name": "Название модели",
+    "Author": "Автор",
+    "Size": "Размер",
+    "No matching models.": "Модели не найдены.",
+    "Downloading…": "Загрузка…",
     "model weights; dependencies may add more": "веса модели; зависимости занимают дополнительное место",
     "Searching Hugging Face for compatible models…": "Ищем совместимые модели на Hugging Face…",
     "Hugging Face catalog": "Каталог Hugging Face",

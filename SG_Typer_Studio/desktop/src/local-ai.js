@@ -43,6 +43,18 @@ const FILES = {
   // Qwen Image draws with Qwen2.5-VL and its own VAE
   qwen25vl: { name: "Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf", url: `${HF}mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/cfa2baa09946b211c107e6e104948987a64dd2c1/Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf`, sha256: "0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94", size: 4683072512 },
   qwenimagevae: { name: "qwen_image_vae.safetensors", url: `${HF}Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors`, sha256: "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f", size: 253806246 },
+  animapreview: { name: "anima-preview-Q4_K_M.gguf", url: `${HF}Bedovyy/Anima-GGUF/resolve/51ddc6044dc6f2bd96979f00465284470ce5b6bc/anima-preview-Q4_K_M.gguf`, sha256: "219ff28288177b526ec3197309045ab0c11ede88ed7d6f6a27d0148033a8de00", size: 1421648000 },
+  animaencoder: { name: "Qwen3-0.6B-Base.Q8_0.gguf", url: `${HF}mradermacher/Qwen3-0.6B-Base-GGUF/resolve/b8b11a6dbbb14c739e25018f3f77abac860c28f4/Qwen3-0.6B-Base.Q8_0.gguf`, sha256: "4b088f1793f6cba9f0c2f77ab835ef6734f205c2159168698c6e1a51b7df168a", size: 639447232 },
+  zimagebase: { name: "z-image-Q4_K_M.gguf", url: `${HF}unsloth/Z-Image-GGUF/resolve/a84a5f4e7dcff6bc446c0a54a477a4a21aa800b0/z-image-Q4_K_M.gguf`, sha256: "e7fe0cd70917d8f266df936672210b5397bca8092a22608cf2c1fdc266f78a8c", size: 3850115136 },
+  klein2base: { name: "flux-2-klein-base-4b-Q4_0.gguf", url: `${HF}leejet/FLUX.2-klein-base-4B-GGUF/resolve/d12671125306ca6b5f6db1b33ed4c80c8511a53f/flux-2-klein-base-4b-Q4_0.gguf`, sha256: "c3a2854510677b7aa37dd7547d908c54889a76c6d6aa3ffe902fcaa092d1328b", size: 2460378560 },
+  klein3base: { name: "flux3-image-klein-base-Q4_K.gguf", url: `${HF}leejet/flux-3-image-klein-base-GGUF/resolve/d4b505c40929b77695c1b629e6ae3689239d65b9/flux3-image-klein-base-Q4_K.gguf`, sha256: "924ec5cf4b02ce612cbcf6722a031ef0ef63a765b21b5012e7df8c675b1bd404", size: 3493575712 },
+  animaturbo: { name: "anima-turbo-v1.0-Q4_K_M.gguf", url: `${HF}Abiray/Anima-turbo-v1.0-GGUF/resolve/f54210b8c663552518b2caf01b8132a765e86628/anima-turbo-v1.0-Q4_K_M.gguf`, sha256: "5a0c61e7547558a58f26f8be50bd0236becf2019359c0cdd76a0694ad5213835", size: 1384407168 },
+  qwenedit: { name: "Qwen_Image_Edit-Q4_K_M.gguf", url: `${HF}QuantStack/Qwen-Image-Edit-GGUF/resolve/acab6f9f09973bc8a128a1e04e809acb65784e1c/Qwen_Image_Edit-Q4_K_M.gguf`, sha256: "52fde8590c26b361158bf40c573cc18805c65279cdd86fb38710863771c8eaf0", size: 13065746976 },
+  qwenedit2509: { name: "Qwen-Image-Edit-2509-Q4_K_S.gguf", url: `${HF}QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/84a3006979126011422eeeefe0c9485ddf431ef5/Qwen-Image-Edit-2509-Q4_K_S.gguf`, sha256: "07e64364812e527e0e39db3770440f76a5ed4732926c54a0a0e7da841cbe0ce6", size: 12204309024 },
+  qwenedit2511: { name: "qwen-image-edit-2511-Q4_K_M.gguf", url: `${HF}unsloth/Qwen-Image-Edit-2511-GGUF/resolve/52838251db242ddd8e8d0118de36c71006d7c397/qwen-image-edit-2511-Q4_K_M.gguf`, sha256: "07951f61941a81e236cbd4a9b6f250d49626b3ba518f260135bf2e01a87cf1c8", size: 12842830432 },
+  qwen25vision: { name: "Qwen2.5-VL-7B-Instruct.mmproj-Q8_0.gguf", url: `${HF}mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/cfa2baa09946b211c107e6e104948987a64dd2c1/Qwen2.5-VL-7B-Instruct.mmproj-Q8_0.gguf`, sha256: "2185ca0adf339f96845318c7b666f5d242f86bbace5657a89cb834785d0cea57", size: 853119712 },
+  klein29b: { name: "flux-2-klein-9b-Q4_0.gguf", url: `${HF}leejet/FLUX.2-klein-9B-GGUF/resolve/cc588497a95ffc2937ebbd6b9b3916a11ada6e5b/flux-2-klein-9b-Q4_0.gguf`, sha256: "a7e77afa96871d16679ff7b949bd25f20c8179f219c4b662cac91e81ed99b944", size: 5616208032 },
+  qwen38b: { name: "Qwen3-8B-Q4_K_M.gguf", url: `${HF}unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q4_K_M.gguf`, sha256: "120307ba529eb2439d6c430d94104dabd578497bc7bfe7e322b5d9933b449bd4", size: 5027784512 },
 };
 // Each model: its diffusion model, its text encoder, the VAE it decodes with, and its steps
 // (FLUX 3 Klein is made for 16; 8 erase as well, in half the time). A model may also say the
@@ -53,19 +65,37 @@ const MODELS = {
   "ideogram-4.6": { diffusion: "ideogram46", llm: "qwen3vl8b", vae: "vae", steps: 12 },
   "z-image-turbo": { diffusion: "zimage", llm: "qwen3instruct", vae: "flux1vae", steps: 8 },
   "qwen-image": { diffusion: "qwenimage", llm: "qwen25vl", vae: "qwenimagevae", steps: 20, cfg: 2.5 },
+  "anima-preview": { diffusion: "animapreview", llm: "animaencoder", vae: "qwenimagevae", steps: 20, cfg: 6 },
+  "z-image-base": { diffusion: "zimagebase", llm: "qwen3instruct", vae: "flux1vae", steps: 20, cfg: 5 },
+  "flux2-klein-base-4b": { diffusion: "klein2base", llm: "qwen3", vae: "vae", steps: 20, cfg: 4, scheduler: "flux2" },
+  "flux3-klein-base": { diffusion: "klein3base", llm: "qwen3vl", vae: "vae", steps: 20, cfg: 3.5 },
+  "anima-turbo-1.0": { diffusion: "animaturbo", llm: "animaencoder", vae: "qwenimagevae", steps: 8, cfg: 1 },
+  "qwen-image-edit": { diffusion: "qwenedit", llm: "qwen25vl", vision: "qwen25vision", vae: "qwenimagevae", steps: 20, cfg: 2.5, flowShift: 3, referenceEdit: true },
+  "qwen-image-edit-2509": { diffusion: "qwenedit2509", llm: "qwen25vl", vision: "qwen25vision", vae: "qwenimagevae", steps: 20, cfg: 2.5, flowShift: 3, referenceEdit: true },
+  "qwen-image-edit-2511": { diffusion: "qwenedit2511", llm: "qwen25vl", vision: "qwen25vision", vae: "qwenimagevae", steps: 20, cfg: 2.5, flowShift: 3, modelArgs: "qwen_image_zero_cond_t=true", referenceEdit: true },
+  "flux2-klein-9b": { diffusion: "klein29b", llm: "qwen38b", vae: "vae", steps: 4, cfg: 1, scheduler: "flux2", referenceEdit: true },
 };
 // Models the catalog found on HuggingFace: the family's encoder, VAE and steps with this
 // repository's own file, adopted into FILES and MODELS like any other. live.json sits beside
 // the models, so a folder carried to another computer keeps them, and it is written only once
 // a download has finished — a failed install leaves nothing behind.
-// Only exact base-model repository names and matching diffusion files are accepted. A name
+// Only conservative family-specific repository and diffusion filenames are accepted. A name
 // match is a conservative filter, not a guarantee about third-party weights or their license.
 const LIVE_FAMILIES = {
-  "flux2-klein-4b": { search: "FLUX.2-klein-4B-GGUF", repo: /^flux[.-]2[-_]klein[-_]4b[-_]gguf$/i, file: /^flux[-_.]2[-_]klein[-_]4b[-_].*\.gguf$/i },
-  "flux3-klein": { search: "flux-3-image-klein-GGUF", repo: /^flux[-_.]3[-_]image[-_]klein[-_]gguf$/i, file: /^flux[-_.]?3[-_]image[-_]klein[-_].*\.gguf$/i },
-  "ideogram-4.6": { search: "Ideogram-4.6-dev-GGUF", repo: /^ideogram[-_.]4[.]6[-_]dev[-_]gguf$/i, file: /^ideogram[-_.]4[.]6[-_].*\.gguf$/i },
-  "z-image-turbo": { search: "Z-Image-Turbo-GGUF", repo: /^z[-_]image[-_]turbo[-_]gguf$/i, file: /^z[-_]image[-_]turbo[-_].*\.gguf$/i },
-  "qwen-image": { search: "Qwen-Image-GGUF", repo: /^qwen[-_]image[-_]gguf$/i, file: /^qwen[-_]image[-_].*\.gguf$/i },
+  "flux2-klein-4b": { searches: ["FLUX.2-klein-4B", "FLUX-2-klein-4B"], repo: /^(?:[a-z0-9]+[-_])?flux[.-]2[-_]klein[-_]4b(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^flux[-_.]2[-_]klein[-_]4b[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "flux2-klein-base-4b": { searches: ["FLUX.2-klein-base-4B", "FLUX-2-klein-base-4B"], repo: /^(?:[a-z0-9]+[-_])?flux[.-]2[-_]klein[-_]base[-_]4b(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^flux[-_.]2[-_]klein[-_]base[-_]4b[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "flux3-klein-base": { searches: ["flux-3-image-klein-base", "flux3-image-klein-base"], repo: /^(?:[a-z0-9]+[-_])?flux[-_.]?3[-_]image[-_]klein[-_]base(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^flux[-_.]?3[-_]image[-_]klein[-_]base[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "anima-turbo-1.0": { searches: ["Anima-turbo-v1.0-GGUF"], repo: /^anima[-_]turbo[-_]v1[.]0[-_]ggufs?$/i, file: /^anima[-_]turbo[-_]v1[.]0[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "flux3-klein": { searches: ["flux-3-image-klein", "flux3-image-klein"], repo: /^(?:[a-z0-9]+[-_])?flux[-_.]?3[-_]image[-_]klein(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^flux[-_.]?3[-_]image[-_]klein[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "ideogram-4.6": { searches: ["Ideogram-4.6", "Ideogram_4.6"], repo: /^(?:[a-z0-9]+[-_])?ideogram[-_.]4[.]6(?:[-_](?:dev|ggufs?|sdcpp))*$/i, file: /^ideogram[-_.]4[.]6(?:[-_]dev)?[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "z-image-turbo": { searches: ["Z-Image-Turbo", "z_image_turbo"], repo: /^(?:[a-z0-9]+[-_])?z[-_]image[-_]turbo(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^z[-_]image[-_]turbo[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "z-image-base": { searches: ["Z-Image-GGUF", "Z-Image-Base-GGUF"], repo: /^z[-_]image(?:[-_]base)?(?:[-_]ggufs?)$/i, file: /^z[-_]image(?:[-_]base)?[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "qwen-image": { searches: ["Qwen-Image-GGUF", "Qwen_Image-GGUF"], repo: /^(?:[a-z0-9]+[-_])?qwen[-_]image(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^qwen[-_]image[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "anima-preview": { searches: ["Anima-GGUF", "Anima-preview-GGUF"], repo: /^anima(?:[-_]preview)?[-_]ggufs?$/i, file: /^anima[-_]preview[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "qwen-image-edit": { searches: ["Qwen-Image-Edit-GGUF"], repo: /^qwen[-_]image[-_]edit[-_]ggufs?$/i, file: /^qwen[-_]image[-_]edit[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "qwen-image-edit-2509": { searches: ["Qwen-Image-Edit-2509-GGUF"], repo: /^qwen[-_]image[-_]edit[-_]2509[-_]ggufs?$/i, file: /^qwen[-_]image[-_]edit[-_]2509[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "qwen-image-edit-2511": { searches: ["Qwen-Image-Edit-2511-GGUF"], repo: /^qwen[-_]image[-_]edit[-_]2511[-_]ggufs?$/i, file: /^qwen[-_]image[-_]edit[-_]2511[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
+  "flux2-klein-9b": { searches: ["FLUX.2-klein-9B", "FLUX-2-klein-9B"], repo: /^(?:[a-z0-9]+[-_])?flux[.-]2[-_]klein[-_]9b(?:[-_](?:ggufs?|sdcpp))*$/i, file: /^flux[-_.]2[-_]klein[-_]9b[-_](?:q[234568]|f16|bf16).*\.gguf$/i },
 };
 const liveEntries = new Map();
 let catalogEntries = new Map();
@@ -75,7 +105,7 @@ const adoptLive = (d) => {
   const family = d && Object.hasOwn(LIVE_FAMILIES, d.family) && LIVE_FAMILIES[d.family];
   const repo = d && typeof d.repo === "string" && d.repo.split("/");
   const valid = family && repo && repo.length === 2 && /^[\w.-]+$/.test(repo[0]) && family.repo.test(repo[1]) &&
-    typeof d.file === "string" && d.file === path.basename(d.file) && family.file.test(d.file) && /(?:Q[234568]_[0-9K](?:_[MS])?|F16|BF16)\.gguf$/i.test(d.file) &&
+    typeof d.file === "string" && d.file === path.basename(d.file) && family.file.test(d.file) && /(?:Q[234568]_[0-9K](?:_[MSL])?|F16|BF16)\.gguf$/i.test(d.file) &&
     /^[a-f0-9]{40}$/i.test(d.revision) && /^[a-f0-9]{64}$/i.test(d.sha256) && Number.isSafeInteger(d.size) && d.size > 0 &&
     d.id === `hf:${d.repo}:${d.file}`;
   if (!valid) throw new LocalError("other", "Invalid catalog model.");
@@ -108,16 +138,18 @@ const catalog = async () => {
     return response.json();
   };
   const results = await Promise.allSettled(Object.entries(LIVE_FAMILIES).map(async ([family, rule]) => {
-    const repos = await get(`${HF}api/models?search=${encodeURIComponent(rule.search)}&sort=downloads&direction=-1&limit=50`);
-    if (!Array.isArray(repos)) throw new Error("Invalid HuggingFace response");
-    await Promise.all(repos.filter((r) => typeof r.id === "string" && r.id.split("/").length === 2 && /^[\w.-]+$/.test(r.id.split("/")[0]) && rule.repo.test(r.id.split("/")[1])).slice(0, 10).map(async (r) => {
+    const searches = await Promise.allSettled(rule.searches.map((search) => get(`${HF}api/models?search=${encodeURIComponent(search)}&sort=downloads&direction=-1&limit=50`)));
+    const lists = searches.filter((r) => r.status === "fulfilled" && Array.isArray(r.value)).map((r) => r.value);
+    if (!lists.length) throw new Error("HuggingFace search unavailable");
+    const repos = lists.flat().filter((r, i, all) => all.findIndex((other) => other.id === r.id) === i);
+    await Promise.all(repos.filter((r) => typeof r.id === "string" && r.id.split("/").length === 2 && /^[\w.-]+$/.test(r.id.split("/")[0]) && rule.repo.test(r.id.split("/")[1])).slice(0, 20).map(async (r) => {
       try {
         const info = await get(`${HF}api/models/${r.id}?expand=sha&expand=gated`);
         if (info.gated !== false || !/^[a-f0-9]{40}$/i.test(info.sha)) return;
         const tree = await get(`${HF}api/models/${r.id}/tree/${info.sha}?recursive=true&limit=1000`);
         if (!Array.isArray(tree)) return;
         for (const item of tree) {
-          if (typeof item.path !== "string" || item.path !== path.basename(item.path) || !rule.file.test(item.path) || !/(?:Q[234568]_[0-9K](?:_[MS])?|F16|BF16)\.gguf$/i.test(item.path) || !item.lfs || !/^[a-f0-9]{64}$/i.test(item.lfs.oid) || !Number.isSafeInteger(item.size) || item.size <= 0) continue;
+          if (typeof item.path !== "string" || item.path !== path.basename(item.path) || !rule.file.test(item.path) || !/(?:Q[234568]_[0-9K](?:_[MSL])?|F16|BF16)\.gguf$/i.test(item.path) || !item.lfs || !/^[a-f0-9]{64}$/i.test(item.lfs.oid) || !Number.isSafeInteger(item.size) || item.size <= 0) continue;
           const pin = FILES[MODELS[family].diffusion];
           if (pin.sha256 === item.lfs.oid) continue;
           const d = { id: `hf:${r.id}:${item.path}`, family, repo: r.id, file: item.path, revision: info.sha, sha256: item.lfs.oid, size: item.size, name: `${r.id} · ${item.path}` };
@@ -248,7 +280,7 @@ const isChecked = (target, size) => {
 };
 const filesOf = (model) => {
   const one = MODELS[model];
-  return one ? [one.diffusion, one.llm, one.vae] : [];
+  return one ? [one.diffusion, one.llm, one.vae, one.vision].filter(Boolean) : [];
 };
 const engineReady = () => Boolean(engine) && isChecked(path.join(engineDir(), "engine.zip"), engine.size) && fs.existsSync(path.join(engineDir(), engine.server));
 const installed = (model) => {
@@ -274,9 +306,9 @@ const status = () => ({
   folderSet: hasChoice(),
   folderFound: !hasChoice() && Boolean(savedFolder()) && path.resolve(savedFolder()) !== path.resolve(defaultFolder()),
   defaultFolder: defaultFolder(),
-  models: Object.fromEntries(Object.keys(MODELS).map((model) => [model, { installed: installed(model), download: missing(model), size: filesOf(model).reduce((sum, key) => sum + FILES[key].size, 0) + (engine ? engine.size : 0) }])),
+  models: Object.fromEntries(Object.keys(MODELS).map((model) => [model, { installed: installed(model), download: missing(model), weights: FILES[MODELS[model].diffusion].size, size: filesOf(model).reduce((sum, key) => sum + FILES[key].size, 0) + (engine ? engine.size : 0) }])),
   // The models the catalog brought from HuggingFace, by the names the settings should show
-  live: [...liveEntries.values()].map(({ id, name, size }) => ({ id, name, size })),
+  live: [...liveEntries.values()].map(({ id, name, size, repo, file }) => ({ id, name, size, repo, file })),
 });
 
 class LocalError extends Error {
@@ -598,6 +630,12 @@ const ask = async (port, route, body, signal) => {
 // A model the app downloads: its diffusion model, text encoder, VAE and steps. Null for
 // anything else — the folder is the app's to fill, not a place to put models by hand
 const modelSpec = (model) => { root(); return MODELS[model] ? Object.assign({ id: model }, MODELS[model]) : null; };
+const serverArgs = (one, port) => {
+  const args = ["--diffusion-model", filePath(one.diffusion), "--llm", filePath(one.llm), "--vae", filePath(one.vae), "--listen-ip", "127.0.0.1", "--listen-port", String(port)];
+  if (one.vision) args.push("--llm_vision", filePath(one.vision));
+  if (one.modelArgs) args.push("--model-args", one.modelArgs);
+  return args;
+};
 const startServer = async (model) => {
   if (server && server.model === model && server.proc.exitCode === null) return server.ready;
   stopServer();
@@ -605,8 +643,7 @@ const startServer = async (model) => {
   const one = modelSpec(model);
   if (!one) throw new LocalError("notinstalled");
   const port = await freePort();
-  const diffusion = filePath(one.diffusion);
-  const args = ["--diffusion-model", diffusion, "--llm", filePath(one.llm), "--vae", filePath(one.vae), "--listen-ip", "127.0.0.1", "--listen-port", String(port)];
+  const args = serverArgs(one, port);
   const proc = spawn(path.join(engineDir(), engine.server), args, { cwd: engineDir(), windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
   // An engine that can't start at all (missing, blocked by an antivirus) says so at once
   let failed = null;
@@ -643,31 +680,35 @@ const startServer = async (model) => {
 
 // One fill at a time: the model takes the whole graphics card
 let drawing = Promise.resolve();
+// The native server accepts an optional scheduler within sample_params.
+const sampleParams = (spec) => ({ sample_method: "euler", sample_steps: spec.steps, ...(spec.scheduler ? { scheduler: spec.scheduler } : {}), ...(spec.flowShift ? { flow_shift: spec.flowShift } : {}), guidance: { txt_cfg: spec.cfg || 1, img_cfg: 1 } });
+// Reference edit starts from noise with an image reference. The editor clips the result to the
+// selection when placing it; the other models keep their existing img2img and mask request.
+const imageRequest = (spec, { image, mask, prompt, width, height }) => {
+  const source = Buffer.from(image).toString("base64");
+  return {
+    prompt: String(prompt || "").slice(0, 4000),
+    width: Math.max(64, Math.round(width / 16) * 16),
+    height: Math.max(64, Math.round(height / 16) * 16),
+    strength: 1,
+    seed: -1,
+    ...(spec.referenceEdit ? {} : { init_image: source, mask_image: Buffer.from(mask).toString("base64") }),
+    ref_images: [source],
+    sample_params: sampleParams(spec),
+    preview: "proj",
+    preview_interval: 1,
+    output_format: "png",
+  };
+};
 // One fill with the server as it is. A blank picture means the engine has lost its place with
 // the graphics card, which a server alive since the app's start can do: the server is then
 // stopped and the fill drawn again on a new one, once.
 const fillFrom = async ({ model, image, mask, prompt, width, height }, signal, onProgress) => {
   onProgress({ phase: "start" });
   const { port } = await startServer(model);
-  // Cancelled while the model was loading
   if (signal && signal.aborted) throw new LocalError("cancelled");
-  const source = Buffer.from(image).toString("base64");
   const spec = modelSpec(model) || { steps: 8 };
-  const body = {
-    prompt: String(prompt || "").slice(0, 4000),
-    width: Math.max(64, Math.round(width / 16) * 16),
-    height: Math.max(64, Math.round(height / 16) * 16),
-    strength: 1,
-    seed: -1,
-    init_image: source,
-    mask_image: Buffer.from(mask).toString("base64"),
-    ref_images: [source],
-    sample_params: { sample_method: "euler", sample_steps: spec.steps, guidance: { txt_cfg: spec.cfg || 1, img_cfg: 1 } },
-    // The cheapest preview: it only says which step the drawing is at
-    preview: "proj",
-    preview_interval: 1,
-    output_format: "png",
-  };
+  const body = imageRequest(spec, { image, mask, prompt, width, height });
   const job = await ask(port, "/sdcpp/v1/img_gen", body);
   const cancel = () => ask(port, `/sdcpp/v1/jobs/${job.id}/cancel`, {}).catch(() => {});
   if (signal) signal.addEventListener("abort", cancel, { once: true });
@@ -847,5 +888,5 @@ const migrate = (from, onProgress) => {
 module.exports = {
   status, catalog, install, remove, generate, stopServer, folder: root, setFolder, freeSpace, usedFolders, migrate, settingsFile, LocalError,
   // The parts a test can run without an engine, a window or a graphics card
-  test: { blankPicture, savedFolder, hasChoice, adopted, writeChoice, settingsFile, modelSpec, remember: (folder) => { chosen = folder; hydrated = false; } },
+  test: { blankPicture, savedFolder, hasChoice, adopted, writeChoice, settingsFile, modelSpec, sampleParams, imageRequest, serverArgs, filesOf, remember: (folder) => { chosen = folder; hydrated = false; } },
 };

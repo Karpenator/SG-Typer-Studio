@@ -105,7 +105,7 @@
     local: {
       name: "On this device",
       local: true,
-      models: [["lama-manga", "LaMa Manga"]].concat(window.TypeRDesktop && window.TypeRDesktop.localAI ? [["flux2-klein-4b", "FLUX.2 Klein 4B"], ["flux3-klein", "FLUX 3 Klein"], ["ideogram-4.6", "Ideogram 4.6"], ["z-image-turbo", "Z-Image Turbo"], ["qwen-image", "Qwen Image"]] : []),
+      models: [["lama-manga", "LaMa Manga"]].concat(window.TypeRDesktop && window.TypeRDesktop.localAI ? [["flux2-klein-4b", "FLUX.2 Klein 4B"], ["flux3-klein", "FLUX 3 Klein"], ["ideogram-4.6", "Ideogram 4.6"], ["z-image-turbo", "Z-Image Turbo"], ["qwen-image", "Qwen Image"], ["z-image-base", "Z-Image Base"], ["anima-preview", "Anima Preview"], ["flux2-klein-base-4b", "FLUX.2 Klein Base 4B"], ["flux3-klein-base", "FLUX.3 Klein Base"], ["anima-turbo-1.0", "Anima Turbo 1.0"], ["qwen-image-edit", "Qwen Image Edit"], ["qwen-image-edit-2509", "Qwen Image Edit 2509"], ["qwen-image-edit-2511", "Qwen Image Edit 2511"], ["flux2-klein-9b", "FLUX.2 Klein 9B"]] : []),
     },
   };
   // What the local models draw: a square of this many pixels, nothing else
@@ -906,6 +906,13 @@
   }) : Promise.resolve(null));
   if (desktopAI && typeof desktopAI.status === "function") localStatus().catch(() => {});
   const localCatalog = () => desktopAI && desktopAI.catalog ? desktopAI.catalog() : Promise.resolve([]);
+  // Size is the diffusion weights alone, so installed and not-yet-installed rows compare alike.
+  const catalogView = (rows, query, sort) => {
+    const needle = String(query || "").trim().toLocaleLowerCase();
+    const compare = (a, b) => String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base", numeric: true });
+    return rows.filter((entry) => `${entry.name} ${entry.author} ${entry.id}`.toLocaleLowerCase().includes(needle)).sort((a, b) =>
+      (sort === "size" ? (a.size || Infinity) - (b.size || Infinity) : sort === "author" ? compare(a.author, b.author) : compare(a.modelName || a.name, b.modelName || b.name)) || compare(a.name, b.name));
+  };
   const localInstall = async (model, onProgress, signal) => {
     const id = model && typeof model === "object" ? String(model.id || "") : model;
     if (!desktopAI || !isFluxLike(id)) throw new GenerativeError("local", "This model is installed by its first browser generation.");
@@ -1057,5 +1064,5 @@
     }
   };
 
-  window.TypeRGenerative = { SERVICES, DEFAULT_PROMPT, LOCAL_SIZE, LAMA_SIZE, load, save, modelOf, modelsOf, slugOf, ready, isLocal, isFlux, isFluxLike, takesPrompt, fixedSize, drawsInPlace, longestFor, localReady, localDownload, localStatus, localCatalog, localInstall, localRemove, localLoad, localFolder, localShowFolder, localPickFolder, localSetFolder, localFreeSpace, localElsewhere, localMigrate, ratiosFor, generate, discoverOpenRouter, endpointOf, GenerativeError, qualitiesOf, qualityOf, priceOf, costOf, refreshPrices, spent, resetSpent, adobeStatus, adobeConnect, adobeDisconnect, adobeCredits };
+  window.TypeRGenerative = { SERVICES, DEFAULT_PROMPT, LOCAL_SIZE, LAMA_SIZE, load, save, modelOf, modelsOf, slugOf, ready, isLocal, isFlux, isFluxLike, takesPrompt, fixedSize, drawsInPlace, longestFor, localReady, localDownload, localStatus, localCatalog, catalogView, localInstall, localRemove, localLoad, localFolder, localShowFolder, localPickFolder, localSetFolder, localFreeSpace, localElsewhere, localMigrate, ratiosFor, generate, discoverOpenRouter, endpointOf, GenerativeError, qualitiesOf, qualityOf, priceOf, costOf, refreshPrices, spent, resetSpent, adobeStatus, adobeConnect, adobeDisconnect, adobeCredits };
 })();

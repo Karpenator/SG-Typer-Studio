@@ -1079,6 +1079,11 @@ input[type="range"].color-panel__hue:hover::-moz-range-thumb, input[type="range"
 .modal--models .modal__body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .modal--models .modal__body > div { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .modal--models .modal__body .modal__hint { margin: 0; overflow-wrap: anywhere; }
+.modal--models .model-catalog__controls { display: flex; flex: none; gap: 8px; min-width: 0; }
+.modal--models .model-catalog__controls input, .modal--models .model-catalog__controls select { box-sizing: border-box; min-width: 0; height: 30px; padding: 0 8px; background: var(--ui-dark); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
+.modal--models .model-catalog__controls input { flex: 1; }
+.modal--models .model-catalog__controls select { max-width: 45%; }
+
 .modal--models .modal__body .gensettings__models { flex: 1; min-width: 0; min-height: 0; max-height: none !important; overflow-x: hidden; overflow-y: auto; align-content: start; }
 .modal--models .gensettings__models li { min-width: 0; }
 .modal--models .gensettings__models small { min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; }
