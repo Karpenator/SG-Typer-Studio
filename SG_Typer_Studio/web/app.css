@@ -1072,6 +1072,26 @@ input[type="range"].color-panel__hue:hover::-moz-range-thumb, input[type="range"
 .gensettings__models small { color: var(--muted); }
 /* The models' window scrolls: the catalog is longer than a dialog */
 .modal__body .gensettings__models { max-height: min(46vh, 340px) !important; overflow-y: auto; }
+/* The model catalog uses all available width and the list, not the whole dialog, scrolls. */
+.modal.modal--models { box-sizing: border-box; width: min(920px, calc(100vw - 32px)); height: min(620px, calc(100vh - 48px)); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: hidden; }
+.modal--models[open] { display: flex; flex-direction: column; }
+.modal--models .modal__head, .modal--models .modal__foot { flex: none; }
+.modal--models .modal__body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.modal--models .modal__body > div { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.modal--models .modal__body .modal__hint { margin: 0; overflow-wrap: anywhere; }
+.modal--models .modal__body .gensettings__models { flex: 1; min-width: 0; min-height: 0; max-height: none !important; overflow-x: hidden; overflow-y: auto; align-content: start; }
+.modal--models .gensettings__models li { min-width: 0; }
+.modal--models .gensettings__models small { min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; }
+.modal--models .gensettings__models button { flex: none; }
+.modal-resize { position: absolute; z-index: 2; touch-action: none; }
+.modal-resize--n, .modal-resize--s { left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.modal-resize--n { top: 0; } .modal-resize--s { bottom: 0; }
+.modal-resize--e, .modal-resize--w { top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.modal-resize--e { right: 0; } .modal-resize--w { left: 0; }
+.modal-resize--ne, .modal-resize--nw, .modal-resize--se, .modal-resize--sw { width: 12px; height: 12px; }
+.modal-resize--ne { right: 0; top: 0; cursor: nesw-resize; } .modal-resize--sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.modal-resize--nw { left: 0; top: 0; cursor: nwse-resize; } .modal-resize--se { right: 0; bottom: 0; cursor: nwse-resize; }
+
 .gensettings__local { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .gensettings__path { padding: 1px 5px; border-radius: 4px; background: var(--ui-dark); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
 .gensettings__folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; margin-top: 4px; }

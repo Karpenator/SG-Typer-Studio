@@ -256,7 +256,7 @@
   const modalBlocksPage = () => ui.modal.open && !ui.modal.classList.contains("modal--picker");
 
   // A dialog: resolves with the values of its fields, or null when cancelled
-  const dialog = ({ title, body, fields, ok, cancel, also, link, ready, keepOpen }) => new Promise((resolve) => {
+  const dialog = ({ title, body, fields, ok, cancel, also, link, ready, keepOpen, resizable }) => new Promise((resolve) => {
     if (closeColorPicker) closeColorPicker(false);
     const modal = ui.modal;
     modal.textContent = "";
@@ -312,6 +312,9 @@
     const foot = document.createElement("div");
     foot.className = "modal__foot";
     const done = (value) => {
+      if (resizable) {
+        ["width", "height", "left", "top", "right", "bottom", "margin"].forEach((key) => { modal.style[key] = ""; });
+      }
       modal.close();
       resolve(value);
     };
@@ -356,6 +359,37 @@
       collect();
     });
     modal.append(head, middle, foot);
+    if (resizable) {
+      modal.classList.add("modal--models");
+      // Separate hit targets keep the entire border draggable without stealing clicks from rows.
+      ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach((edge) => {
+        const handle = document.createElement("div");
+        handle.className = `modal-resize modal-resize--${edge}`;
+        handle.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          const rect = modal.getBoundingClientRect();
+          const startX = event.clientX, startY = event.clientY;
+          const minWidth = Math.min(360, window.innerWidth - 16);
+          const minHeight = Math.min(260, window.innerHeight - 16);
+          handle.setPointerCapture(event.pointerId);
+          const move = (e) => {
+            const dx = e.clientX - startX, dy = e.clientY - startY;
+            let left = rect.left, right = rect.right, top = rect.top, bottom = rect.bottom;
+            if (edge.includes("w")) left = Math.max(8, Math.min(rect.right - minWidth, rect.left + dx));
+            if (edge.includes("e")) right = Math.min(window.innerWidth - 8, Math.max(rect.left + minWidth, rect.right + dx));
+            if (edge.includes("n")) top = Math.max(8, Math.min(rect.bottom - minHeight, rect.top + dy));
+            if (edge.includes("s")) bottom = Math.min(window.innerHeight - 8, Math.max(rect.top + minHeight, rect.bottom + dy));
+            Object.assign(modal.style, { left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto", margin: "0", width: `${right - left}px`, height: `${bottom - top}px` });
+          };
+          const end = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", end); handle.removeEventListener("pointercancel", end); };
+          handle.addEventListener("pointermove", move);
+          handle.addEventListener("pointerup", end);
+          handle.addEventListener("pointercancel", end);
+        });
+        modal.appendChild(handle);
+      });
+    }
     modal.oncancel = (event) => {
       event.preventDefault();
       if (!keepOpen || !keepOpen()) done(null);
@@ -4605,7 +4639,7 @@
         if (!closed) show();
       });
       try {
-        await dialog({ title: T("Models for this computer"), body, ok: T("Close"), cancel: false });
+        await dialog({ title: T("Models for this computer"), body, ok: T("Close"), cancel: false, resizable: true });
       } finally {
         closed = true;
         stop.abort();

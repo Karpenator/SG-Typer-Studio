@@ -559,3 +559,15 @@ test("the models the app downloads are the only models, and one draws at the siz
   const onboarding = read("web/onboarding.js");
   assert.ok(!onboarding.includes("now.custom"), "the setup assistant does not look for hand-placed files");
 });
+
+test("the models window is wide, resizable at every edge, and keeps buttons visible", () => {
+  const app = read("web/app.js");
+  const css = read("web/app.css");
+  assert.ok(app.includes('cancel: false, resizable: true'));
+  assert.ok(app.includes('["n", "s", "e", "w", "ne", "nw", "se", "sw"]'));
+  assert.ok(app.includes('handle.setPointerCapture(event.pointerId)'));
+  assert.ok(app.includes('"width", "height", "left", "top", "right", "bottom", "margin"'));
+  assert.ok(css.includes('.modal.modal--models { box-sizing: border-box; width: min(920px'));
+  assert.ok(css.includes('.modal--models .modal__body .gensettings__models { flex: 1; min-width: 0; min-height: 0; max-height: none !important; overflow-x: hidden; overflow-y: auto;'));
+  assert.ok(css.includes('.modal--models .gensettings__models button { flex: none; }'));
+});
